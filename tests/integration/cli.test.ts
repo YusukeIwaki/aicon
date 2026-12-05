@@ -48,7 +48,7 @@ describe("validate (A01-A03 via CLI)", () => {
     expect(r.code).toBe(0);
     expect(r.stdout).toContain("simple-reviewer");
   });
-  test("needs-tool parses REQUIRE refer", () => {
+  test("needs-tool parses a free-form REQUIRE comment", () => {
     const r = run(["validate", join(AGENTS, "needs-tool")]);
     expect(r.code).toBe(0);
   });
@@ -122,28 +122,28 @@ describe("pull -> trust -> exec lifecycle (S01, R03, R06)", () => {
   });
 });
 
-describe("REQUIRE refer hints (added spec)", () => {
-  test("exec fails with 5 and prints the refer reference to stdout", () => {
+describe("REQUIRE comment hints (added spec)", () => {
+  test("exec fails with 5 and prints the comment hint to stdout", () => {
     expect(run(["pull", join(AGENTS, "needs-tool"), "--as", "needs"]).code).toBe(0);
     expect(run(["trust", "approve", "needs", "--yes"]).code).toBe(0);
     const r = run(["exec", "needs"]);
     expect(r.code).toBe(5);
-    expect(r.stdout).toContain("refer: https://github.com/myorg/mycli");
+    expect(r.stdout).toContain("hint: internal tool for accessing my org: https://github.com/myorg/mycli");
     expect(r.stderr).toContain("my-org-cli");
   });
 
   test("jsonl mode carries the hint in request.failed instead of plain stdout", () => {
     const r = run(["exec", "needs", "--output", "jsonl"]);
     expect(r.code).toBe(5);
-    const ev = JSON.parse(r.stdout.trim().split("\n").pop()!) as { type: string; hints: Array<{ refer?: string }> };
+    const ev = JSON.parse(r.stdout.trim().split("\n").pop()!) as { type: string; hints: Array<{ hint?: string }> };
     expect(ev.type).toBe("request.failed");
-    expect(ev.hints[0]?.refer).toBe("https://github.com/myorg/mycli");
+    expect(ev.hints[0]?.hint).toContain("https://github.com/myorg/mycli");
   });
 
-  test("doctor reports the missing tool with its reference", () => {
+  test("doctor reports the missing tool with its hint", () => {
     const r = run(["doctor", "needs"]);
     expect(r.code).toBe(5);
-    expect(r.stdout).toContain("refer: https://github.com/myorg/mycli");
+    expect(r.stdout).toContain("hint: internal tool for accessing my org: https://github.com/myorg/mycli");
   });
 });
 

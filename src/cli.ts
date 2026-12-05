@@ -41,8 +41,9 @@ Usage:
   aicon sessions show ID                  Show one session's metadata
   aicon --help | --version
 
-REQUIRE hints: when an Agentfile declares "REQUIRE <cmd> -- refer <ref>" and the
-command is missing, aicon prints the reference to stdout (or in the
+REQUIRE hints: "REQUIRE <cmd> -- <comment>" attaches a free-form comment
+(e.g. "-- refer https://…" or "-- internal tool for my org: https://…").
+When the command is missing, aicon prints the comment to stdout (or in the
 request.failed JSONL event) so the calling agent can set the tool up itself.
 
 Environment:
@@ -229,7 +230,7 @@ function cmdInspect(p: ParsedArgs, cwd: string): number {
     description: m.description ?? null,
     trusted: isTrusted(agent),
     setup: setupLabel(agent),
-    requires: m.requires.map((r) => ({ command: r.command, refer: r.refer ?? null, found: !missing.has(r.command) })),
+    requires: m.requires.map((r) => ({ command: r.command, hint: r.hint ?? null, found: !missing.has(r.command) })),
     run: m.run,
     path: m.pathDirs,
     env: m.env,
@@ -257,7 +258,7 @@ function cmdInspect(p: ParsedArgs, cwd: string): number {
   ];
   if (data.description) out.push(`  description: ${data.description}`);
   for (const r of data.requires) {
-    out.push(`  require: ${r.command} ${r.found ? "(found)" : "(MISSING)"}${r.refer ? ` refer: ${r.refer}` : ""}`);
+    out.push(`  require: ${r.command} ${r.found ? "(found)" : "(MISSING)"}${r.hint ? ` -- ${r.hint}` : ""}`);
   }
   for (const argv of data.run) out.push(`  run: ${JSON.stringify(argv)}`);
   for (const d of data.path) out.push(`  path: ${d}`);
@@ -470,7 +471,7 @@ async function main(): Promise<void> {
       if (requestedJsonl(argv)) {
         new EventSink("jsonl", null).requestFailed(e.message, e.exitCode, e.hints);
       } else {
-        // REQUIRE refer hints go to stdout by design (see setup/require.ts).
+        // REQUIRE comment hints go to stdout by design (see setup/require.ts).
         printHintsToStdout(e.hints);
       }
       process.exitCode = e.exitCode;

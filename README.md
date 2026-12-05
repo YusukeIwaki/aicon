@@ -36,7 +36,7 @@ NAME attendance-checker
 DESCRIPTION 工数管理システムの作業記録と勤怠記録の整合性チェック
 REQUIRE git
 REQUIRE gh
-# 社内ツール等は入手元を宣言できる。不足時に参照先が標準出力される（後述）
+# 社内ツール等は -- の後に自由文で入手先を宣言できる（後述）
 REQUIRE timetrack-cli -- refer https://github.com/myorg/timetrack-cli
 RUN ["sh", "./setup.sh"]     # aicon setup のときだけ、承認後に実行
 PATH bin                     # setup 領域内の相対Dirを子プロセスPATHへ追加
@@ -85,22 +85,24 @@ agents:
     instruction: ./review-context.md   # 補足指示のみ。権限・ツールの上書きはできない
 ```
 
-## `REQUIRE -- refer` について
+## `REQUIRE -- <コメント>` について
 
 `REQUIRE gh` のように入手元が明らかなツールは名前だけで構いません。
-社内ツールなど入手元が分からないものは参照先を宣言します。
+社内ツールなど入手元が分からないものは、`--` の後に自由文のコメントを
+書いて入手先や手順を宣言します（aicon はコメント内容を解釈しません）。
 
 ```dockerfile
 REQUIRE mycli -- refer https://github.com/myorg/mycli
+REQUIRE mycli -- internal tool for accessing my org: https://github.com/myorg/mycli
 ```
 
-実行前チェックでコマンドが見つからないと終了コード 5 で失敗し、参照先が
+実行前チェックでコマンドが見つからないと終了コード 5 で失敗し、コメントが
 **標準出力**へ出ます（`--output jsonl` のときは `request.failed`
 イベントの `hints` に入ります）。
 
 ```
 require: mycli not found
-refer: https://github.com/myorg/mycli
+hint: internal tool for accessing my org: https://github.com/myorg/mycli
 ```
 
 これにより、aicon を呼び出した AI エージェントが参照先を読んで、

@@ -15,9 +15,9 @@ export function checkRequires(manifest: AgentManifest, pathValue: string): Missi
 export function requireHints(missing: MissingRequirement[]): Hint[] {
   return missing.map(({ spec }) => ({
     command: spec.command,
-    refer: spec.refer,
-    message: spec.refer
-      ? `required command not found: ${spec.command} (refer: ${spec.refer})`
+    hint: spec.hint,
+    message: spec.hint
+      ? `required command not found: ${spec.command} (hint: ${spec.hint})`
       : `required command not found: ${spec.command}`,
   }));
 }
@@ -25,7 +25,7 @@ export function requireHints(missing: MissingRequirement[]): Hint[] {
 /**
  * Fail with exit code 5 when a REQUIRE command is missing.
  *
- * When the Agentfile declares `REQUIRE <cmd> -- refer <ref>`, the reference
+ * When the Agentfile declares a comment (`REQUIRE <cmd> -- <comment>`), it
  * travels in the error hints and is printed to stdout by the CLI (or embedded
  * in the `request.failed` JSONL event), so an AI agent driving aicon can
  * read it and set the tool up on its own. aicon does not perform recovery.

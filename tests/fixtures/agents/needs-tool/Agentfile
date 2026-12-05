@@ -3,5 +3,5 @@ FROM claude:default
 NAME needs-tool
 DESCRIPTION Requires an internal tool with a recovery reference
 REQUIRE gh
-REQUIRE my-org-cli -- refer https://github.com/myorg/mycli
+REQUIRE my-org-cli -- internal tool for accessing my org: https://github.com/myorg/mycli
 PROMPT ./instructions.md

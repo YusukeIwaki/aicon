@@ -8,7 +8,7 @@ const MANIFEST = parseAgentfile(`VERSION 1
 FROM codex:default
 NAME x-agent
 REQUIRE git
-REQUIRE my-org-cli -- refer https://github.com/myorg/mycli
+REQUIRE my-org-cli -- internal tool for my org: https://github.com/myorg/mycli
 ENV PUBLIC_NAME
 SECRET TEST_SECRET
 PROMPT ./instructions.md
@@ -48,13 +48,13 @@ describe("S04 child environment is an allowlist", () => {
   });
 });
 
-describe("REQUIRE failure carries the refer hint (added spec)", () => {
-  test("missing command is reported with its reference", () => {
+describe("REQUIRE failure carries the comment hint (added spec)", () => {
+  test("missing command is reported with its hint", () => {
     const missing = checkRequires(MANIFEST, process.env["PATH"] ?? "");
     expect(missing.map((m) => m.spec.command)).toEqual(["my-org-cli"]);
     const hints = requireHints(missing);
-    expect(hints[0]?.refer).toBe("https://github.com/myorg/mycli");
-    expect(hints[0]?.message).toContain("refer: https://github.com/myorg/mycli");
+    expect(hints[0]?.hint).toBe("internal tool for my org: https://github.com/myorg/mycli");
+    expect(hints[0]?.message).toContain("https://github.com/myorg/mycli");
   });
 
   test("assertRequires throws exit code 5 with hints", () => {
@@ -65,7 +65,7 @@ describe("REQUIRE failure carries the refer hint (added spec)", () => {
       expect(e).toBeInstanceOf(AiconError);
       const err = e as AiconError;
       expect(err.exitCode).toBe(5);
-      expect(err.hints[0]?.refer).toBe("https://github.com/myorg/mycli");
+      expect(err.hints[0]?.hint).toContain("https://github.com/myorg/mycli");
     }
   });
 });

@@ -3,12 +3,14 @@ export type RuntimeEngine = "codex" | "claude";
 export interface RequireSpec {
   command: string;
   /**
-   * Optional reference declared as `REQUIRE <cmd> -- refer <ref>`.
+   * Optional free-form comment after `--`, e.g.
+   * `REQUIRE mycli -- internal tool for my org: https://github.com/myorg/mycli`
+   * (`-- refer <url>` is just one common phrasing; the text is kept verbatim).
    * Printed to stdout when the requirement check fails so that an AI agent
    * calling aicon can read it and recover (e.g. install the tool) on its own.
    * aicon itself only prints it; recovery is the caller's job.
    */
-  refer?: string;
+  hint?: string;
   line: number;
 }
 

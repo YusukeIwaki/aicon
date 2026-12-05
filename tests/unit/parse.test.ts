@@ -35,12 +35,28 @@ describe("A01 parseAgentfile: valid input becomes typed IR", () => {
     expect(m.promptPath).toBe("./instructions.md");
   });
 
-  test("REQUIRE -- refer captures the reference for recovery hints", () => {
+  test("REQUIRE -- <comment> is kept verbatim as a recovery hint", () => {
     const m = parseAgentfile(VALID);
     const internal = m.requires.find((r) => r.command === "my-org-cli");
-    expect(internal?.refer).toBe("https://github.com/myorg/mycli");
+    expect(internal?.hint).toBe("refer https://github.com/myorg/mycli");
     const gh = m.requires.find((r) => r.command === "gh");
-    expect(gh?.refer).toBeUndefined();
+    expect(gh?.hint).toBeUndefined();
+  });
+
+  test("REQUIRE accepts free-form comments, not only \"refer\"", () => {
+    const free = parseAgentfile(VALID.replace(
+      "REQUIRE my-org-cli -- refer https://github.com/myorg/mycli",
+      "REQUIRE my-org-cli -- internal tool for accessing my org: https://github.com/myorg/mycli",
+    ));
+    expect(free.requires.find((r) => r.command === "my-org-cli")?.hint)
+      .toBe("internal tool for accessing my org: https://github.com/myorg/mycli");
+
+    const colon = parseAgentfile(VALID.replace(
+      "-- refer https://github.com/myorg/mycli",
+      "-- refer: https://github.com/myorg/mycli",
+    ));
+    expect(colon.requires.find((r) => r.command === "my-org-cli")?.hint)
+      .toBe("refer: https://github.com/myorg/mycli");
   });
 
   test("CRLF and comments are accepted", () => {
@@ -63,7 +79,7 @@ describe("A02 parseAgentfile: errors carry line numbers", () => {
     ["broken JSON argv", VALID.replace('RUN ["sh", "./setup.sh"]', "RUN [sh, ./setup.sh]")],
     ["missing VERSION", VALID.replace("VERSION 1\n", "")],
     ["duplicate REQUIRE", VALID + "REQUIRE git\n"],
-    ["empty refer", VALID.replace("-- refer https://github.com/myorg/mycli", "-- refer")],
+    ["empty comment after --", VALID.replace("-- refer https://github.com/myorg/mycli", "--")],
     ["http MCP without https", VALID.replace("https://mcp.example.com", "http://mcp.example.com")],
     ["absolute PROMPT path", VALID.replace("PROMPT ./instructions.md", "PROMPT /etc/passwd")],
     ["escaping PROMPT path", VALID.replace("PROMPT ./instructions.md", "PROMPT ../outside.md")],

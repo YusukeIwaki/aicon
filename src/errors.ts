@@ -14,8 +14,8 @@ export const ExitCode = {
 export interface Hint {
   /** REQUIRE command that was missing, when applicable. */
   command?: string;
-  /** Reference (URL or text) from `REQUIRE <cmd> -- refer <ref>`. */
-  refer?: string;
+  /** Free-form comment from `REQUIRE <cmd> -- <comment>`. */
+  hint?: string;
   message: string;
 }
 

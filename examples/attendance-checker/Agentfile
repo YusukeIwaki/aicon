@@ -4,7 +4,7 @@ FROM codex:default
 NAME attendance-checker
 DESCRIPTION 工数管理システムの作業記録と勤怠記録の整合性チェック
 REQUIRE git
-# 社内ツールは入手元を refer で宣言する。不足時に参照先が標準出力され、
+# 社内ツールは入手元を -- の後のコメントで宣言する。不足時に標準出力され、
 # 呼び出し側のAIエージェントが読んでセットアップを試みられる。
 REQUIRE timetrack-cli -- refer https://github.com/myorg/timetrack-cli
 ENV TIME_TRACKING_USERNAME

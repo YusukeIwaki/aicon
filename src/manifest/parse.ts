@@ -49,27 +49,25 @@ function parseJsonArgv(text: string, line: number, what: string): string[] {
 }
 
 /**
- * Parse `REQUIRE <cmd>` or `REQUIRE <cmd> -- refer <ref...>`.
- * The refer text is everything after `-- refer`, so URLs and short
- * instructions are both allowed.
+ * Parse `REQUIRE <cmd>` or `REQUIRE <cmd> -- <comment...>`.
+ * A standalone `--` starts a free-form comment: everything after it is kept
+ * verbatim as the requirement's hint (e.g. "-- refer https://…",
+ * "-- refer: https://…", "-- internal tool for my org: https://…").
+ * aicon does not interpret the comment; it only surfaces it on failure.
  */
 function parseRequire(rest: string, line: number): RequireSpec {
   const trimmed = rest.trim();
-  const marker = "-- refer";
-  const idx = trimmed.indexOf(marker);
-  if (idx === -1) {
-    if (/\s/.test(trimmed) || trimmed.length === 0) {
-      throw err(line, `REQUIRE expects one command name, optionally followed by "-- refer <ref>"`);
-    }
-    return { command: trimmed, line };
+  const withComment = trimmed.match(/^(\S+)\s+--\s+(\S[\s\S]*)$/);
+  if (withComment) {
+    return { command: withComment[1]!, hint: withComment[2]!.trim(), line };
   }
-  const command = trimmed.slice(0, idx).trim();
-  const refer = trimmed.slice(idx + marker.length).trim();
-  if (command.length === 0 || /\s/.test(command)) {
-    throw err(line, `REQUIRE expects one command name before "-- refer"`);
+  if (/^\S+\s+--\s*$/.test(trimmed)) {
+    throw err(line, `REQUIRE comment after "--" must not be empty`);
   }
-  if (refer.length === 0) throw err(line, `REQUIRE -- refer requires a reference (URL or text)`);
-  return { command, refer, line };
+  if (/\s/.test(trimmed) || trimmed.length === 0) {
+    throw err(line, `REQUIRE expects one command name, optionally followed by "-- <comment>"`);
+  }
+  return { command: trimmed, line };
 }
 
 export function parseAgentfile(text: string): AgentManifest {

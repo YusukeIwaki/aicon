@@ -37,21 +37,21 @@ export class EventSink {
       ts: new Date().toISOString(),
       error: redact(message, this.secrets),
       exit_code: exitCode,
-      hints: hints.map((h) => ({ command: h.command, refer: h.refer, message: h.message })),
+      hints: hints.map((h) => ({ command: h.command, hint: h.hint, message: h.message })),
     };
     if (this.mode === "jsonl") this.write(JSON.stringify(event) + "\n");
   }
 }
 
 /**
- * Print failure hints to stdout in text mode. REQUIRE `refer` references are
- * stdout output by design: an AI agent calling aicon reads stdout, follows
- * the reference, and can set the missing tool up on its own.
+ * Print failure hints to stdout in text mode. REQUIRE comments are stdout
+ * output by design: an AI agent calling aicon reads stdout, follows the
+ * hint, and can set the missing tool up on its own.
  */
 export function printHintsToStdout(hints: Hint[]): void {
   for (const h of hints) {
-    if (h.command && h.refer) {
-      process.stdout.write(`require: ${h.command} not found\nrefer: ${h.refer}\n`);
+    if (h.command && h.hint) {
+      process.stdout.write(`require: ${h.command} not found\nhint: ${h.hint}\n`);
     } else if (h.command) {
       process.stdout.write(`require: ${h.command} not found\n`);
     } else {

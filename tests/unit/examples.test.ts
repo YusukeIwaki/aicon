@@ -12,9 +12,9 @@ describe("bundled examples validate", () => {
     });
   }
 
-  test("attendance-checker declares the internal tool with a refer hint", () => {
+  test("attendance-checker declares the internal tool with a hint comment", () => {
     const { manifest } = validatePackage(join(EXAMPLES, "attendance-checker"));
     const req = manifest.requires.find((r) => r.command === "timetrack-cli");
-    expect(req?.refer).toBe("https://github.com/myorg/timetrack-cli");
+    expect(req?.hint).toContain("https://github.com/myorg/timetrack-cli");
   });
 });
