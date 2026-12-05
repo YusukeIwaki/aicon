@@ -1,0 +1,28 @@
+{
+  "name": "aicon",
+  "version": "0.1.0",
+  "description": "Declare AI agents as code (Agentfile) and run them on existing CLI agents such as Codex and Claude Code.",
+  "type": "module",
+  "license": "MIT",
+  "bin": {
+    "aicon": "./src/cli.ts"
+  },
+  "files": [
+    "src",
+    "examples",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "bun test",
+    "build": "bun build ./src/cli.ts --compile --no-compile-autoload-dotenv --no-compile-autoload-bunfig --outfile ./dist/aicon"
+  },
+  "engines": {
+    "bun": ">=1.2.0"
+  },
+  "devDependencies": {
+    "@types/bun": "1.3.14",
+    "typescript": "5.9.3"
+  }
+}

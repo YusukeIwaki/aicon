@@ -1,0 +1,31 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.0"
+      - run: bun install --frozen-lockfile
+      - run: bun run typecheck
+      - run: bun test
+      - name: Build standalone binary
+        run: bun run build
+      - name: Ad-hoc sign (macOS local signature workaround)
+        if: runner.os == 'macOS'
+        run: codesign --force --sign - ./dist/aicon
+      - name: Smoke test standalone binary
+        run: |
+          ./dist/aicon --version
+          ./dist/aicon validate examples/rails-reviewer

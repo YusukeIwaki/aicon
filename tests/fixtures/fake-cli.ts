@@ -1,0 +1,43 @@
+#!/usr/bin/env bun
+// Fake runtime CLI used by tests via AICON_CODEX_BIN / AICON_CLAUDE_BIN.
+// Behavior is driven by env vars that the fixture Agentfiles declare:
+//   FAKE_RECORD    append a JSON record {argv, cwd, env} to this file
+//   FAKE_EXIT      exit code (default 0)
+//   FAKE_SLEEP_MS  sleep before answering
+//   FAKE_LEAK_VAR  print the value of the named env var (redaction tests)
+import { appendFileSync } from "node:fs";
+
+const argv = process.argv.slice(2);
+if (argv.includes("--version")) {
+  process.stdout.write("fake-cli 1.0.0\n");
+  process.exit(0);
+}
+
+const record = process.env["FAKE_RECORD"];
+if (record) {
+  const env: Record<string, string> = {};
+  for (const name of ["FAKE_RECORD", "TEST_SECRET", "UNRELATED_SECRET", "MYTOOL_CHECK", "PATH"]) {
+    if (process.env[name] !== undefined) env[name] = process.env[name]!;
+  }
+  appendFileSync(record, JSON.stringify({ argv, cwd: process.cwd(), env }) + "\n");
+}
+
+const sleepMs = Number(process.env["FAKE_SLEEP_MS"] ?? "0");
+if (sleepMs > 0) Bun.sleepSync(sleepMs);
+
+let result = "fake-agent-result";
+const leakVar = process.env["FAKE_LEAK_VAR"];
+if (leakVar && process.env[leakVar]) result += ` leaked=${process.env[leakVar]}`;
+
+if (argv.includes("--json")) {
+  // Codex-style JSONL event stream.
+  process.stdout.write(JSON.stringify({ type: "thread.started", thread_id: "fake" }) + "\n");
+  process.stdout.write(JSON.stringify({ type: "item.completed", item: { type: "agent_message", text: result } }) + "\n");
+} else if (argv.includes("--output-format")) {
+  // Claude-style single JSON result.
+  process.stdout.write(JSON.stringify({ type: "result", result, is_error: false }) + "\n");
+} else {
+  process.stdout.write(result + "\n");
+}
+process.stderr.write("fake-cli stderr\n");
+process.exit(Number(process.env["FAKE_EXIT"] ?? "0"));

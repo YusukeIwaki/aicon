@@ -1,0 +1,53 @@
+import type { McpSpec } from "../manifest/types.ts";
+
+export interface Capabilities {
+  executable: string | null;
+  version: string | null;
+  interactive: boolean;
+  headless: boolean;
+  mcpStdio: boolean;
+  mcpHttp: boolean;
+}
+
+export interface SessionSpec {
+  id: string;
+  cwd: string;
+  model: string;
+  /** Fully composed prompt (package instructions, project note, user input). */
+  prompt: string;
+  /** Package instructions only (for system-prompt style delivery when supported). */
+  instructions: string;
+  /** User-supplied prompt/input only, may be empty. */
+  userInput: string;
+  /** Materialized skill directories inside tempDir. */
+  skillDirs: string[];
+  mcp: McpSpec[];
+  env: Record<string, string>;
+  tempDir: string;
+  timeoutMs: number | null;
+}
+
+export interface LaunchPlan {
+  executable: string;
+  argv: string[];
+  cwd: string;
+  env: Record<string, string>;
+  stdinText?: string;
+}
+
+export interface RunResult {
+  status: "success" | "failed" | "cancelled" | "timeout";
+  exitCode: number | null;
+  text: string;
+  messages: string[];
+  stderrText: string;
+}
+
+export interface RuntimeAdapter {
+  readonly engine: string;
+  probe(): Promise<Capabilities>;
+  prepareInteractive(spec: SessionSpec): Promise<LaunchPlan>;
+  prepareHeadless(spec: SessionSpec): Promise<LaunchPlan>;
+  /** Convert raw headless stdout into final text + messages. */
+  parseHeadlessOutput(stdout: string): { text: string; messages: string[] };
+}

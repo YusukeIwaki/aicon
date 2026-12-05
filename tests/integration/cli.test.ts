@@ -1,0 +1,204 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { spawnSync } from "node:child_process";
+import { cpSync, existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+
+const ROOT = resolve(import.meta.dir, "../..");
+const CLI = join(ROOT, "src/cli.ts");
+const FAKE = join(ROOT, "tests/fixtures/fake-cli.ts");
+const AGENTS = join(ROOT, "tests/fixtures/agents");
+
+interface RunOut { code: number; stdout: string; stderr: string }
+
+let work: string;
+let home: string;
+let record: string;
+
+function run(args: string[], opts: { cwd?: string; env?: Record<string, string>; input?: string; home?: string } = {}): RunOut {
+  const env: Record<string, string> = {
+    ...(process.env as Record<string, string>),
+    AICON_HOME: opts.home ?? home,
+    AICON_CODEX_BIN: FAKE,
+    AICON_CLAUDE_BIN: FAKE,
+    FAKE_RECORD: record,
+    FAKE_EXIT: "0",
+    FAKE_SLEEP_MS: "0",
+    FAKE_LEAK_VAR: "__none__",
+    TEST_SECRET: "topsecret-value",
+    ...(opts.env ?? {}),
+  };
+  const r = spawnSync("bun", [CLI, ...args], {
+    cwd: opts.cwd ?? work, env, encoding: "utf8", input: opts.input, timeout: 60_000,
+  });
+  return { code: r.status ?? -1, stdout: r.stdout ?? "", stderr: r.stderr ?? "" };
+}
+
+beforeAll(() => {
+  work = mkdtempSync(join(tmpdir(), "aicon-it-"));
+  home = join(work, "home");
+  record = join(work, "record.jsonl");
+});
+
+afterAll(() => rmSync(work, { recursive: true, force: true }));
+
+describe("validate (A01-A03 via CLI)", () => {
+  test("valid package passes without execution", () => {
+    const r = run(["validate", join(AGENTS, "simple-reviewer")]);
+    expect(r.code).toBe(0);
+    expect(r.stdout).toContain("simple-reviewer");
+  });
+  test("needs-tool parses REQUIRE refer", () => {
+    const r = run(["validate", join(AGENTS, "needs-tool")]);
+    expect(r.code).toBe(0);
+  });
+});
+
+describe("pull -> trust -> exec lifecycle (S01, R03, R06)", () => {
+  test("P01 pull registers an alias without running anything", () => {
+    const r = run(["pull", join(AGENTS, "simple-reviewer"), "--as", "rev"]);
+    expect(r.code).toBe(0);
+    expect(r.stdout).toContain("pulled rev sha256:");
+    expect(existsSync(record)).toBe(false);
+  });
+
+  test("S01 untrusted exec fails with 4 and never launches the runtime", () => {
+    const r = run(["exec", "rev", "--", "review this"]);
+    expect(r.code).toBe(4);
+    expect(r.stderr).toContain("not trusted");
+    expect(existsSync(record)).toBe(false);
+  });
+
+  test("trust approve --yes, then exec returns the agent result on stdout only", () => {
+    expect(run(["trust", "approve", "rev", "--yes"]).code).toBe(0);
+    const r = run(["exec", "rev", "--", "review this"]);
+    expect(r.code).toBe(0);
+    expect(r.stdout).toContain("fake-agent-result");
+    expect(r.stderr).toContain("fake-cli stderr");
+    const rec = JSON.parse(readFileSync(record, "utf8").trim().split("\n").pop()!) as { cwd: string; env: Record<string, string> };
+    expect(rec.cwd).toBe(realpathSync(work));
+    expect(rec.env["TEST_SECRET"]).toBe("topsecret-value");
+    expect(rec.env["UNRELATED_SECRET"]).toBeUndefined();
+  });
+
+  test("R03 stdin material reaches the runtime; --stdin+--file is a usage error", () => {
+    const r = run(["exec", "rev", "--stdin"], { input: "DIFF-DATA-123" });
+    expect(r.code).toBe(0);
+    const rec = readFileSync(record, "utf8");
+    expect(rec).toContain("DIFF-DATA-123");
+    writeFileSync(join(work, "in.md"), "hello");
+    expect(run(["exec", "rev", "--stdin", "--file", "in.md"]).code).toBe(2);
+  });
+
+  test("R06 jsonl output is normalized events with exactly one terminal event", () => {
+    const r = run(["exec", "rev", "--output", "jsonl", "--", "go"]);
+    expect(r.code).toBe(0);
+    const events = r.stdout.trim().split("\n").map((l) => JSON.parse(l) as { type: string });
+    expect(events[0]?.type).toBe("session.started");
+    expect(events.filter((e) => e.type === "session.completed")).toHaveLength(1);
+    expect(events.some((e) => e.type === "agent.message")).toBe(true);
+  });
+
+  test("S05 leaked secret values are masked", () => {
+    const r = run(["exec", "rev"], { env: { FAKE_LEAK_VAR: "TEST_SECRET" } });
+    expect(r.code).toBe(0);
+    expect(r.stdout).not.toContain("topsecret-value");
+    expect(r.stdout).toContain("***");
+  });
+
+  test("R05 timeout maps to exit code 7", () => {
+    const started = Date.now();
+    const r = run(["exec", "rev", "--timeout", "1"], { env: { FAKE_SLEEP_MS: "8000" } });
+    expect(r.code).toBe(7);
+    expect(Date.now() - started).toBeLessThan(6000);
+  });
+
+  test("R08 run without a TTY is a usage error; sessions are listed", () => {
+    expect(run(["run", "rev"]).code).toBe(2);
+    const r = run(["sessions", "list"]);
+    expect(r.code).toBe(0);
+    expect(r.stdout).toContain("agent=rev");
+    expect(r.stdout).not.toContain("topsecret-value");
+  });
+});
+
+describe("REQUIRE refer hints (added spec)", () => {
+  test("exec fails with 5 and prints the refer reference to stdout", () => {
+    expect(run(["pull", join(AGENTS, "needs-tool"), "--as", "needs"]).code).toBe(0);
+    expect(run(["trust", "approve", "needs", "--yes"]).code).toBe(0);
+    const r = run(["exec", "needs"]);
+    expect(r.code).toBe(5);
+    expect(r.stdout).toContain("refer: https://github.com/myorg/mycli");
+    expect(r.stderr).toContain("my-org-cli");
+  });
+
+  test("jsonl mode carries the hint in request.failed instead of plain stdout", () => {
+    const r = run(["exec", "needs", "--output", "jsonl"]);
+    expect(r.code).toBe(5);
+    const ev = JSON.parse(r.stdout.trim().split("\n").pop()!) as { type: string; hints: Array<{ refer?: string }> };
+    expect(ev.type).toBe("request.failed");
+    expect(ev.hints[0]?.refer).toBe("https://github.com/myorg/mycli");
+  });
+
+  test("doctor reports the missing tool with its reference", () => {
+    const r = run(["doctor", "needs"]);
+    expect(r.code).toBe(5);
+    expect(r.stdout).toContain("refer: https://github.com/myorg/mycli");
+  });
+});
+
+describe("setup + PATH (S02)", () => {
+  test("setup builds a local tool that then satisfies REQUIRE", () => {
+    expect(run(["pull", join(AGENTS, "with-setup"), "--as", "ws"]).code).toBe(0);
+    expect(run(["trust", "approve", "ws", "--yes"]).code).toBe(0);
+    const before = run(["exec", "ws"]);
+    expect(before.code).toBe(5);
+    expect(run(["setup", "ws"]).code).toBe(0);
+    const r = run(["exec", "ws"]);
+    expect(r.code).toBe(0);
+    expect(r.stdout).toContain("fake-agent-result");
+    const rec = JSON.parse(readFileSync(record, "utf8").trim().split("\n").pop()!) as { argv: string[] };
+    expect(rec.argv.join(" ")).toContain("SKILL.md");
+  });
+});
+
+describe("git sources, project install and --locked (P01, P02)", () => {
+  test("github: refs and aicon.yml install resolve to identical locked digests", () => {
+    const src = join(work, "agents-src");
+    mkdirSync(join(src, "agents"), { recursive: true });
+    cpSync(join(AGENTS, "simple-reviewer"), join(src, "agents", "rev"), { recursive: true });
+    const git = (args: string[], cwd: string) =>
+      spawnSync("git", args, { cwd, encoding: "utf8", env: { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" } });
+    git(["init", "-q"], src);
+    git(["add", "-A"], src);
+    git(["commit", "-qm", "fixture"], src);
+    git(["tag", "v1"], src);
+    const bareParent = join(work, "ghbase", "example-org");
+    mkdirSync(bareParent, { recursive: true });
+    git(["clone", "-q", "--bare", src, join(bareParent, "agents.git")], work);
+
+    const proj = join(work, "proj");
+    mkdirSync(proj, { recursive: true });
+    writeFileSync(join(proj, "aicon.yml"), `version: 1
+agents:
+  reviewer:
+    from: github:example-org/agents//agents/rev@v1
+`);
+    const ghEnv = { AICON_GITHUB_BASE: join(work, "ghbase") };
+    expect(run(["install"], { cwd: proj, env: ghEnv }).code).toBe(0);
+    const lock1 = readFileSync(join(proj, "aicon.lock.json"), "utf8");
+
+    const otherHome = join(work, "home2");
+    const r = run(["install", "--locked"], { cwd: proj, env: ghEnv, home: otherHome });
+    expect(r.code).toBe(0);
+    expect(readFileSync(join(proj, "aicon.lock.json"), "utf8")).toBe(lock1);
+    const lock = JSON.parse(lock1) as { agents: Record<string, { commit: string; digest: string }> };
+    expect(lock.agents["reviewer"]?.commit).toMatch(/^[0-9a-f]{40}$/);
+    expect(lock.agents["reviewer"]?.digest).toMatch(/^sha256:/);
+
+    // Project alias wins and inspect shows the resolved source.
+    const insp = run(["inspect", "reviewer", "--json"], { cwd: proj, env: ghEnv, home: otherHome });
+    expect(insp.code).toBe(0);
+    expect(JSON.parse(insp.stdout).origin).toBe("project");
+  });
+});

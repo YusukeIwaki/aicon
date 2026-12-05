@@ -1,0 +1,12 @@
+# Simple reviewer used by integration tests.
+VERSION 1
+FROM codex:default
+NAME simple-reviewer
+DESCRIPTION Synthetic reviewer for tests
+REQUIRE git
+ENV FAKE_RECORD
+ENV FAKE_EXIT
+ENV FAKE_SLEEP_MS
+ENV FAKE_LEAK_VAR
+SECRET TEST_SECRET
+PROMPT ./instructions.md

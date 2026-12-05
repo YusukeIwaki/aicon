@@ -1,0 +1,75 @@
+export type RuntimeEngine = "codex" | "claude";
+
+export interface RequireSpec {
+  command: string;
+  /**
+   * Optional reference declared as `REQUIRE <cmd> -- refer <ref>`.
+   * Printed to stdout when the requirement check fails so that an AI agent
+   * calling aicon can read it and recover (e.g. install the tool) on its own.
+   * aicon itself only prints it; recovery is the caller's job.
+   */
+  refer?: string;
+  line: number;
+}
+
+export type McpSpec =
+  | { name: string; transport: "stdio"; argv: string[]; line: number }
+  | { name: string; transport: "http"; url: string; line: number };
+
+export interface SkillRef {
+  /** Raw token as written: a package-relative path or a `github:`/`git:` ref. */
+  source: string;
+  kind: "local" | "git";
+  line: number;
+}
+
+/** Normalized, typed form of an Agentfile (spec section 04). */
+export interface AgentManifest {
+  version: 1;
+  engine: RuntimeEngine;
+  /** Model id, or "default" to use the runtime CLI's own default. */
+  model: string;
+  name: string;
+  description?: string;
+  requires: RequireSpec[];
+  /** Setup commands (argv arrays), executed in order by `aicon setup` only. */
+  run: string[][];
+  /** Package/stage-relative directories appended to the child PATH. */
+  pathDirs: string[];
+  env: string[];
+  secrets: string[];
+  skills: SkillRef[];
+  mcp: McpSpec[];
+  promptPath: string;
+}
+
+export interface ProjectAgent {
+  alias: string;
+  from: string;
+  instruction?: string;
+}
+
+export interface ProjectManifest {
+  version: 1;
+  agents: ProjectAgent[];
+  /** Directory containing aicon.yml. */
+  dir: string;
+}
+
+export interface LockSkillEntry {
+  source: string;
+  commit: string | null;
+  digest: string;
+}
+
+export interface LockAgentEntry {
+  source: string;
+  commit: string | null;
+  digest: string;
+  skills: LockSkillEntry[];
+}
+
+export interface LockFile {
+  version: 1;
+  agents: Record<string, LockAgentEntry>;
+}

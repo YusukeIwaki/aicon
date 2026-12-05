@@ -1,0 +1,6 @@
+# Proposal self-review agent (example).
+VERSION 1
+FROM claude:default
+NAME proposal-reviewer
+DESCRIPTION 企画書のセルフレビュー
+PROMPT ./instructions.md

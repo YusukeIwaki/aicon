@@ -1,0 +1,8 @@
+# Team code-review agent for Rails repositories (example).
+VERSION 1
+FROM codex:default
+NAME rails-reviewer
+DESCRIPTION Railsリポジトリの差分コードレビュー（読み取り専用）
+REQUIRE git
+REQUIRE gh
+PROMPT ./instructions.md

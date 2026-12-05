@@ -1,0 +1,165 @@
+# aicon
+
+チームの仕事の進め方を、配布・再利用可能なエージェントとしてコード化する
+ローカルファーストの CLI です。aicon 自体は状態を持たず、「どのランタイムの
+上で、何を使って、どういう手続きで進めるか」を Dockerfile のように
+宣言的にまとめる仕組みを提供します。推論やツール利用のループ自体は既存の
+CLI エージェント（Codex / Claude Code）に委ねます。
+
+- 対応 OS: macOS / Linux（Phase 1）
+- 必要なもの: Bun >= 1.2.0（npm版利用時）、git、実行に使う CLI
+  （`codex` または `claude`、既存ログインを再利用）
+
+## インストール
+
+```sh
+# npm パッケージとして（Bun が必要）
+bunx aicon --help
+bun install -g aicon
+
+# このリポジトリから単体バイナリを作る（Bun 同梱、ソースツリー不要）
+bun run build
+# macOS でローカルビルドの署名が無効な場合のみ
+# codesign --force --sign - ./dist/aicon
+./dist/aicon --help
+
+# 開発時はそのまま
+bun src/cli.ts --help
+```
+
+## Agent の書き方（Agentfile）
+
+```dockerfile
+VERSION 1
+FROM codex:default          # codex:<model> | claude:<model>。default は CLI の既定値
+NAME attendance-checker
+DESCRIPTION 工数管理システムの作業記録と勤怠記録の整合性チェック
+REQUIRE git
+REQUIRE gh
+# 社内ツール等は入手元を宣言できる。不足時に参照先が標準出力される（後述）
+REQUIRE timetrack-cli -- refer https://github.com/myorg/timetrack-cli
+RUN ["sh", "./setup.sh"]     # aicon setup のときだけ、承認後に実行
+PATH bin                     # setup 領域内の相対Dirを子プロセスPATHへ追加
+ENV TIME_TRACKING_USERNAME   # 値ではなく変数名を宣言。秘密は SECRET
+SECRET TIME_TRACKING_PASSWORD
+SKILL skills/time-tracking-review
+MCP playwright stdio ["npx", "-y", "@playwright/mcp@<pinned-version>"]
+MCP atlassian http https://mcp.atlassian.com/v2/mcp
+PROMPT ./instructions.md
+```
+
+検証のみ（取得・実行なし）:
+
+```sh
+aicon validate ./attendance-checker
+```
+
+## 使い方
+
+```sh
+# 取得（検証とキャッシュのみ。setup は実行されない）
+aicon pull github:example-org/agents//rails-reviewer@v1.2.0 --as rails-reviewer
+aicon inspect rails-reviewer          # 定義・出所・REQUIRE・MCP・RUN を確認
+aicon trust approve rails-reviewer    # この構成を承認
+aicon setup rails-reviewer            # RUN がある場合のみ
+
+# 任意のディレクトリで実行
+cd ~/work/my-rails-app
+aicon run rails-reviewer
+git diff | aicon exec rails-reviewer --stdin --output text
+aicon exec rails-reviewer --file ./proposal.md --output jsonl
+
+# プロジェクト共有（aicon.yml + aicon.lock.json をコミット）
+aicon install
+aicon install --locked   # CI 等：ロックと不一致なら失敗し、更新しない
+aicon run reviewer
+```
+
+プロジェクト定義（`aicon.yml`）:
+
+```yaml
+version: 1
+agents:
+  reviewer:
+    from: github:example-org/agents//rails-reviewer@v1.2.0
+    instruction: ./review-context.md   # 補足指示のみ。権限・ツールの上書きはできない
+```
+
+## `REQUIRE -- refer` について
+
+`REQUIRE gh` のように入手元が明らかなツールは名前だけで構いません。
+社内ツールなど入手元が分からないものは参照先を宣言します。
+
+```dockerfile
+REQUIRE mycli -- refer https://github.com/myorg/mycli
+```
+
+実行前チェックでコマンドが見つからないと終了コード 5 で失敗し、参照先が
+**標準出力**へ出ます（`--output jsonl` のときは `request.failed`
+イベントの `hints` に入ります）。
+
+```
+require: mycli not found
+refer: https://github.com/myorg/mycli
+```
+
+これにより、aicon を呼び出した AI エージェントが参照先を読んで、
+自主的にセットアップする等のリカバリができます。aicon 自身は
+リカバリを実行せず、出力のみを行います（ADR-0003）。
+
+## 終了コード
+
+| コード | 意味 |
+|---|---|
+| 0 | 正常終了 |
+| 2 | 引数・構文・入力不正 |
+| 3 | 依存取得、ロックまたはキャッシュの不整合 |
+| 4 | 未承認、ポリシー違反 |
+| 5 | 未セットアップ、必要なツール・環境変数の不足 |
+| 6 | ランタイム非対応、起動・実行失敗 |
+| 7 | タイムアウト |
+| 130 / 143 | SIGINT / SIGTERM |
+
+## 脅威モデル（要約）
+
+- パッケージ信頼と OS 隔離は別物です。ホストで動くエージェントや RUN、
+  MCP は利用者の権限でコードを実行し得ます。承認・ロックは低減策です。
+- `pull` / `install` は取得と検証のみです。コードが走るのは承認後の
+  `setup` と実行時だけです。
+- 指定した CLI の承認・サンドボックスは無効化しません
+  （危険系フラグを自動指定しません）。
+- 子プロセスの環境変数は許可リスト + 宣言された `ENV`/`SECRET` のみ。
+  秘密の値はマニフェスト・argv・ロック・イベント・履歴に出ません
+  （既知の値は出力時にマスクします）。
+- 差分や文書などの入力資料は「資料」として分離して渡します。
+
+状態は `~/.aicon`（環境変数 `AICON_HOME` で変更可）に置きます:
+`aliases.json`、`packages/sha256/`（不変キャッシュ）、`setup/`、
+`trust.json`、`sessions/<id>/meta.json`（本文なし）。
+
+## ランタイム対応表（Phase 1 実装範囲）
+
+| 能力 | Codex (0.172.0) | Claude Code (2.1.334) |
+|---|---|---|
+| 対話 | `codex [PROMPT]`、stdio継承 | `claude [prompt]`、stdio継承 |
+| 非対話 | `codex exec --json` を正規化 | `claude -p --output-format json` を正規化 |
+| 指示 | 結合プロンプト | `--append-system-prompt` + 入力は位置引数 |
+| モデル | `-m` | `--model` |
+| MCP | `-c mcp_servers.*` 上書き | `--mcp-config`（セッション一時領域） |
+| Skills | 一時領域配置 + プロンプト明示 | `.claude/skills` 配置 + `--add-dir` + プロンプト明示 |
+
+Skills の自動発見や実 MCP での疎通は、実 CLI のテスト端末で継続検証します
+（[docs/adr/0004-runtime-adapters-and-process.md](docs/adr/0004-runtime-adapters-and-process.md)）。
+
+## 開発
+
+```sh
+bun install --frozen-lockfile
+bun run typecheck   # tsc --noEmit
+bun test            # tests/unit + tests/integration（偽CLI・ローカルGit fixture）
+bun run build       # dist/aicon（単体バイナリ）
+```
+
+サンプルは [examples/](examples/)
+（rails-reviewer / proposal-reviewer / attendance-checker）、
+設計判断は [docs/adr/](docs/adr/) を参照してください。

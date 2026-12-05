@@ -1,0 +1,10 @@
+VERSION 1
+FROM codex:default
+NAME with-setup
+DESCRIPTION Setup installs a local tool into bin/
+REQUIRE mytool -- refer run: aicon setup with-setup
+RUN ["sh", "./setup.sh"]
+PATH bin
+ENV FAKE_RECORD
+SKILL skills/demo
+PROMPT ./instructions.md
