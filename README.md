@@ -152,16 +152,18 @@ hint: internal tool for accessing my org: https://github.com/myorg/mycli
 | 上限エラー | `turn.failed`（終了1）。再試行可能な `error` 行は失敗にしない | `is_error:true`（終了1）をエラーとして分離 | `run.terminal.failed` の `reason`（終了1）。型付き quota は ADR-0005 |
 
 実機検証の状況（2026-12-06、macOS、[#19](https://github.com/YusukeIwaki/aicon/issues/19)）:
-非対話 `exec` の成功経路は3エンジンとも確認済み。Skills は Claude で
-自動発見（`.claude/skills` 配置のみ）でも発動することを確認した
+非対話 `exec` の成功経路と対話 PTY（入力・リサイズ・Ctrl-C・端末復元）は
+3エンジンとも確認済み。Skills は Claude で自動発見（`.claude/skills`
+配置のみ）でも発動することを確認した
 （[docs/adr/0004-runtime-adapters-and-process.md](docs/adr/0004-runtime-adapters-and-process.md)）。
-実 stdio MCP のツール呼び出しは Codex ではそのまま動作する。Muse は
-作業ディレクトリが muse 側で信頼済みの場合のみ MCP を読み込む（信頼は
-aicon ではなく muse の設定に従う。未信頼の場合は `doctor` と実行前チェックが
-警告を出す）。Claude Code は非対話ではツール実行の
+実 MCP のツール呼び出しは stdio / HTTPS とも3エンジンで確認した
+（HTTPS は公開サーバで検証。OAuth が必要なサーバでは認証が別途必要）。
+Muse は作業ディレクトリが muse 側で信頼済みの場合のみ MCP を読み込む
+（信頼は aicon ではなく muse の設定に従う。未信頼の場合は `doctor` と
+実行前チェックが警告を出す）。Claude Code は非対話ではツール実行の
 権限が別途必要なため、宣言され trust 承認済みのサーバに限って aicon が
 実行許可を渡す（[ADR-0007](docs/adr/0007-claude-mcp-tool-permission.md)）。
-HTTPS MCP と品質 rubric 評価は未検証。
+残る未検証は品質 rubric 評価（人間確認）のみ。
 
 ## 開発
 
