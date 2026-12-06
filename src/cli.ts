@@ -10,6 +10,7 @@ import { resolveAgent } from "./package/resolve.ts";
 import {
   aiconHome, readAliases, readLockFile, resolveAgentSource, verifyCached, writeAliases, writeLockFile,
 } from "./package/store.ts";
+import { museMcpWorkspaceWarning } from "./runtime/muse.ts";
 import { probeVersion } from "./runtime/process.ts";
 import { executeAgent } from "./session/session.ts";
 import { checkRequires, requireHints } from "./requirements.ts";
@@ -49,6 +50,7 @@ Environment:
   AICON_CODEX_BIN   Override the codex executable (used by tests)
   AICON_CLAUDE_BIN  Override the claude executable (used by tests)
   AICON_MUSE_BIN    Override the muse executable (used by tests)
+  AICON_MUSE_TRUST_FILE  Override muse's trust.json path (used by tests)
 `;
 
 interface ParsedArgs {
@@ -370,6 +372,8 @@ function cmdDoctor(p: ParsedArgs, cwd: string): number {
       );
     }
     process.stdout.write("requires: all found\n");
+    const mcpWarning = museMcpWorkspaceWarning(agent.manifest, cwd);
+    if (mcpWarning) process.stdout.write(`warning: ${mcpWarning}\n`);
   }
   if (rows.find(([k]) => k === "git")?.[1] === "NOT FOUND") return ExitCode.MissingDependency;
   return ExitCode.Ok;

@@ -7,7 +7,7 @@ import type { ResolvedAgent } from "../package/store.ts";
 import { aiconHome } from "../package/store.ts";
 import { ClaudeAdapter } from "../runtime/claude.ts";
 import { CodexAdapter } from "../runtime/codex.ts";
-import { MuseAdapter } from "../runtime/muse.ts";
+import { MuseAdapter, museMcpWorkspaceWarning } from "../runtime/muse.ts";
 import { runHeadless, runInteractive } from "../runtime/process.ts";
 import type { RuntimeAdapter, SessionSpec } from "../runtime/types.ts";
 import { assertRequires } from "../requirements.ts";
@@ -102,6 +102,10 @@ function composePrompts(agent: ResolvedAgent, opts: ExecuteOptions, skillDirs: s
 /** Run one new session for a resolved agent. Returns a mapped exit code. */
 export async function executeAgent(agent: ResolvedAgent, opts: ExecuteOptions): Promise<number> {
   const adapter = await preflight(agent);
+  // Declared MCP servers silently do not load in an untrusted muse workspace
+  // (#26). Warn on stderr only, so jsonl stdout stays JSON-only.
+  const mcpWarning = museMcpWorkspaceWarning(agent.manifest, opts.cwd);
+  if (mcpWarning) process.stderr.write(`aicon: warning: ${mcpWarning}\n`);
   const id = `s-${Date.now().toString(36)}-${randomBytes(4).toString("hex")}`;
   const secrets = secretValues(agent.manifest, process.env);
   const sink = new EventSink(opts.output, id, secrets);

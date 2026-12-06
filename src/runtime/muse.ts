@@ -1,9 +1,62 @@
 import { spawnSync } from "node:child_process";
-import { writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join, resolve } from "node:path";
 import { AiconError, ExitCode } from "../errors.ts";
+import type { AgentManifest } from "../manifest/types.ts";
 import type { Capabilities, LaunchPlan, RuntimeAdapter, SessionSpec } from "./types.ts";
 import { probeVersion } from "./process.ts";
+
+export type MuseWorkspaceTrust = "trusted" | "untrusted" | "unknown";
+
+function defaultMuseTrustFile(): string {
+  const override = process.env["AICON_MUSE_TRUST_FILE"];
+  if (override) return override;
+  const configHome = process.env["XDG_CONFIG_HOME"] || join(homedir(), ".config");
+  return join(configHome, "muse", "trust.json");
+}
+
+/**
+ * Whether muse itself trusts this workspace (persisted per-project decisions
+ * in muse's trust.json, observed on Muse 1.4.25). Muse loads MCP
+ * servers (including `-c`-injected ones) only in trusted workspaces, so an
+ * untrusted cwd silently disables declared MCP servers. Missing file/entry
+ * means untrusted; an unreadable file is "unknown" so callers do not warn on
+ * a guess. Read-only: aicon never writes muse's trust state.
+ */
+export function museWorkspaceTrust(
+  cwd: string,
+  trustFile: string = defaultMuseTrustFile(),
+): MuseWorkspaceTrust {
+  if (!existsSync(trustFile)) return "untrusted";
+  let parsed: { projects?: Record<string, { decision?: string }> };
+  try {
+    parsed = JSON.parse(readFileSync(trustFile, "utf8")) as typeof parsed;
+  } catch {
+    return "unknown";
+  }
+  const projects = parsed.projects ?? {};
+  const candidates = new Set<string>([resolve(cwd)]);
+  try {
+    candidates.add(realpathSync(cwd));
+  } catch { /* cwd may not exist; the resolved path is still checked */ }
+  for (const candidate of candidates) {
+    if (projects[candidate]?.decision === "trusted") return "trusted";
+  }
+  return "untrusted";
+}
+
+/** Warning text when declared MCP servers would silently not load in muse. */
+export function museMcpWorkspaceWarning(
+  manifest: AgentManifest,
+  cwd: string,
+  trustFile?: string,
+): string | null {
+  if (manifest.engine !== "muse" || manifest.mcp.length === 0) return null;
+  if (museWorkspaceTrust(cwd, trustFile) !== "untrusted") return null;
+  const names = manifest.mcp.map((m) => m.name).join(", ");
+  return `workspace ${resolve(cwd)} is not trusted in muse; declared MCP server(s) (${names}) will not be loaded - trust the workspace in muse first`;
+}
 
 /**
  * Muse adapter (verified against Muse Code 1.4.25

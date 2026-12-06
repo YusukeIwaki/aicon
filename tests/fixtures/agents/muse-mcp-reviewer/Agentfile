@@ -1,0 +1,9 @@
+# Muse-engine reviewer with a declared MCP server (workspace-trust warning tests, #26).
+VERSION 1
+FROM muse:default
+NAME muse-mcp-reviewer
+DESCRIPTION Synthetic Muse reviewer with MCP for tests
+ENV FAKE_RECORD
+ENV FAKE_EXIT
+MCP probe stdio ["fake-mcp-server"]
+PROMPT ./instructions.md

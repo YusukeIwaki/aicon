@@ -1,5 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { MuseAdapter } from "../../src/runtime/muse.ts";
+import { mkdtempSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { MuseAdapter, museMcpWorkspaceWarning, museWorkspaceTrust } from "../../src/runtime/muse.ts";
+import type { AgentManifest } from "../../src/manifest/types.ts";
 
 const adapter = new MuseAdapter();
 
@@ -42,5 +46,64 @@ describe("MuseAdapter.parseHeadlessOutput (shapes verified against muse 1.4.25 +
       text: "plain result",
       messages: ["plain result"],
     });
+  });
+});
+
+describe("museWorkspaceTrust / museMcpWorkspaceWarning (#26)", () => {
+  const dir = mkdtempSync(join(tmpdir(), "aicon-muse-trust-"));
+  const trustFile = join(dir, "trust.json");
+  const manifest: AgentManifest = {
+    version: 1, engine: "muse", model: "default", name: "probe",
+    requires: [], env: [], secrets: [], skills: [],
+    mcp: [{ name: "probe", transport: "stdio", argv: ["fake-mcp"], line: 1 }],
+    promptPath: "./instructions.md",
+  };
+
+  test("missing trust file means untrusted, warning names the MCP servers", () => {
+    expect(museWorkspaceTrust(dir, trustFile)).toBe("untrusted");
+    const w = museMcpWorkspaceWarning(manifest, dir, trustFile);
+    expect(w).toContain("not trusted in muse");
+    expect(w).toContain("probe");
+  });
+
+  test("a trusted decision for the workspace silences the warning", () => {
+    writeFileSync(trustFile, JSON.stringify({
+      schema_version: 1,
+      projects: { [resolve(dir)]: { decision: "trusted" } },
+    }));
+    expect(museWorkspaceTrust(dir, trustFile)).toBe("trusted");
+    expect(museMcpWorkspaceWarning(manifest, dir, trustFile)).toBeNull();
+  });
+
+  test("a symlinked cwd resolves to the trusted real path", () => {
+    const link = join(dir, "link-to-self-target");
+    const target = mkdtempSync(join(tmpdir(), "aicon-muse-trust-target-"));
+    writeFileSync(trustFile, JSON.stringify({
+      schema_version: 1,
+      projects: { [realpathSync(target)]: { decision: "trusted" } },
+    }));
+    symlinkSync(target, link);
+    expect(museWorkspaceTrust(link, trustFile)).toBe("trusted");
+  });
+
+  test("a non-trusted decision and a missing entry are both untrusted", () => {
+    writeFileSync(trustFile, JSON.stringify({
+      schema_version: 1,
+      projects: { [resolve(dir)]: { decision: "untrusted" } },
+    }));
+    expect(museWorkspaceTrust(dir, trustFile)).toBe("untrusted");
+    expect(museWorkspaceTrust(join(dir, "elsewhere"), trustFile)).toBe("untrusted");
+  });
+
+  test("corrupt trust file is unknown (no warning: fail open for a warning)", () => {
+    writeFileSync(trustFile, "{not json");
+    expect(museWorkspaceTrust(dir, trustFile)).toBe("unknown");
+    expect(museMcpWorkspaceWarning(manifest, dir, trustFile)).toBeNull();
+  });
+
+  test("no MCP declared or non-muse engine never warns", () => {
+    writeFileSync(trustFile, JSON.stringify({ schema_version: 1, projects: {} }));
+    expect(museMcpWorkspaceWarning({ ...manifest, mcp: [] }, dir, trustFile)).toBeNull();
+    expect(museMcpWorkspaceWarning({ ...manifest, engine: "codex" }, dir, trustFile)).toBeNull();
   });
 });

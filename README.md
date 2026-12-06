@@ -157,7 +157,8 @@ hint: internal tool for accessing my org: https://github.com/myorg/mycli
 （[docs/adr/0004-runtime-adapters-and-process.md](docs/adr/0004-runtime-adapters-and-process.md)）。
 実 stdio MCP のツール呼び出しは Codex ではそのまま動作する。Muse は
 作業ディレクトリが muse 側で信頼済みの場合のみ MCP を読み込む（信頼は
-aicon ではなく muse の設定に従う）。Claude Code は非対話ではツール実行の
+aicon ではなく muse の設定に従う。未信頼の場合は `doctor` と実行前チェックが
+警告を出す）。Claude Code は非対話ではツール実行の
 権限が別途必要なため、宣言され trust 承認済みのサーバに限って aicon が
 実行許可を渡す（[ADR-0007](docs/adr/0007-claude-mcp-tool-permission.md)）。
 HTTPS MCP と品質 rubric 評価は未検証。

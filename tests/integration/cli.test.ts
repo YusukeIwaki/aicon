@@ -287,3 +287,37 @@ agents:
     expect(JSON.parse(insp.stdout).origin).toBe("project");
   });
 });
+
+describe("muse workspace-trust warning for declared MCP (#26)", () => {
+  const trustFile = () => join(work, "muse-trust.json");
+
+  test("doctor and exec warn when the workspace is not trusted in muse", () => {
+    writeFileSync(trustFile(), JSON.stringify({ schema_version: 1, projects: {} }));
+    const env = { AICON_MUSE_TRUST_FILE: trustFile() };
+    expect(run(["pull", join(AGENTS, "muse-mcp-reviewer"), "--as", "mmcp"], { env }).code).toBe(0);
+    expect(run(["trust", "approve", "mmcp", "--yes"], { env }).code).toBe(0);
+
+    const doc = run(["doctor", "mmcp"], { env });
+    expect(doc.code).toBe(0);
+    expect(doc.stdout).toContain("warning:");
+    expect(doc.stdout).toContain("not trusted in muse");
+
+    const ex = run(["exec", "mmcp", "--output", "jsonl"], { env });
+    expect(ex.code).toBe(0);
+    expect(ex.stderr).toContain("not trusted in muse");
+    // stdout stays JSON-only in jsonl mode (the warning rides stderr).
+    for (const line of ex.stdout.trim().split("\n")) {
+      expect(() => JSON.parse(line)).not.toThrow();
+    }
+  });
+
+  test("no warning once the workspace is trusted in muse", () => {
+    writeFileSync(trustFile(), JSON.stringify({
+      schema_version: 1,
+      projects: { [realpathSync(work)]: { decision: "trusted" }, [resolve(work)]: { decision: "trusted" } },
+    }));
+    const doc = run(["doctor", "mmcp"], { env: { AICON_MUSE_TRUST_FILE: trustFile() } });
+    expect(doc.code).toBe(0);
+    expect(doc.stdout).not.toContain("not trusted in muse");
+  });
+});
