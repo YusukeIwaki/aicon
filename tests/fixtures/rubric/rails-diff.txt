@@ -1,0 +1,15 @@
+diff --git a/app/models/user.rb b/app/models/user.rb
++  def admin?
++    true
++  end
+diff --git a/app/controllers/invoices_controller.rb b/app/controllers/invoices_controller.rb
++  def index
++    @invoices = Invoice.all
++    @invoices.each do |invoice|
++      invoice.customer.name
++    end
++  end
+diff --git a/app/services/charge.rb b/app/services/charge.rb
++  def call
++    PaymentGateway.charge!(amount)
++  end
