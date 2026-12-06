@@ -70,7 +70,13 @@ export class CodexAdapter implements RuntimeAdapter {
   parseHeadlessOutput(stdout: string): { text: string; messages: string[]; error?: string } {
     const messages: string[] = [];
     const plainLines: string[] = [];
-    let error: string | undefined;
+    // Codex emits "error" events for retryable stream errors too (the
+    // app-server marks them will_retry, but the exec JSONL schema drops
+    // that flag), so an error event alone is not conclusive. Keep it as a
+    // candidate: turn.failed confirms it, turn.completed discards it.
+    let candidateError: string | undefined;
+    let failedError: string | undefined;
+    let sawTurnCompleted = false;
     for (const line of stdout.split("\n")) {
       const t = line.trim();
       if (!t.startsWith("{")) {
@@ -83,8 +89,11 @@ export class CodexAdapter implements RuntimeAdapter {
           item?: { type?: string; text?: string };
           error?: { message?: string };
         };
-        if (ev.type === "error" && typeof ev.message === "string") error = ev.message;
-        if (ev.type === "turn.failed" && typeof ev.error?.message === "string") error = ev.error.message;
+        if (ev.type === "error" && typeof ev.message === "string") candidateError = ev.message;
+        if (ev.type === "turn.completed") sawTurnCompleted = true;
+        if (ev.type === "turn.failed") {
+          failedError = typeof ev.error?.message === "string" ? ev.error.message : (candidateError ?? "turn failed");
+        }
         if (ev.item?.type === "agent_message" && typeof ev.item.text === "string") {
           messages.push(ev.item.text);
         }
@@ -94,6 +103,7 @@ export class CodexAdapter implements RuntimeAdapter {
         plainLines.push(line);
       }
     }
+    const error = failedError ?? (sawTurnCompleted ? undefined : candidateError);
     if (messages.length > 0) return { text: messages[messages.length - 1]!, messages, error };
     const text = plainLines.join("\n").trim();
     return { text, messages: text ? [text] : [], error };

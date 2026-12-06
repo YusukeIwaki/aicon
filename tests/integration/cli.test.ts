@@ -27,6 +27,7 @@ function run(args: string[], opts: { cwd?: string; env?: Record<string, string>;
     FAKE_LEAK_VAR: "__none__",
     FAKE_ORPHAN_MS: "0",
     FAKE_IS_ERROR: "0",
+    FAKE_TRANSIENT_ERROR: "0",
     TEST_SECRET: "topsecret-value",
     ...(opts.env ?? {}),
   };
@@ -147,6 +148,19 @@ describe("runtime structured errors (e.g. Claude spend limit)", () => {
     const r = run(["exec", "crev"], { env: { FAKE_IS_ERROR: "1", FAKE_EXIT: "0" } });
     expect(r.code).toBe(6);
     expect(r.stdout).not.toContain("spend limit");
+  });
+
+  test("codex usage limit (error + turn.failed) fails with the reason on stderr only", () => {
+    const r = run(["exec", "rev"], { env: { FAKE_IS_ERROR: "1", FAKE_EXIT: "1" } });
+    expect(r.code).toBe(6);
+    expect(r.stdout).not.toContain("usage limit");
+    expect(r.stderr).toContain("usage limit");
+  });
+
+  test("codex transient error followed by success stays a success", () => {
+    const r = run(["exec", "rev"], { env: { FAKE_TRANSIENT_ERROR: "1", FAKE_EXIT: "0" } });
+    expect(r.code).toBe(0);
+    expect(r.stdout).toContain("fake-agent-result");
   });
 
   test("jsonl: error rides session.failed, not agent.message", () => {

@@ -43,7 +43,18 @@ if (leakVar && process.env[leakVar]) result += ` leaked=${process.env[leakVar]}`
 if (argv.includes("--json")) {
   // Codex-style JSONL event stream.
   process.stdout.write(JSON.stringify({ type: "thread.started", thread_id: "fake" }) + "\n");
-  process.stdout.write(JSON.stringify({ type: "item.completed", item: { type: "agent_message", text: result } }) + "\n");
+  process.stdout.write(JSON.stringify({ type: "turn.started" }) + "\n");
+  if (process.env["FAKE_IS_ERROR"] === "1") {
+    const message = "You've hit your usage limit. Try again later. (fake)";
+    process.stdout.write(JSON.stringify({ type: "error", message }) + "\n");
+    process.stdout.write(JSON.stringify({ type: "turn.failed", error: { message } }) + "\n");
+  } else {
+    if (process.env["FAKE_TRANSIENT_ERROR"] === "1") {
+      process.stdout.write(JSON.stringify({ type: "error", message: "stream disconnected, retrying (fake)" }) + "\n");
+    }
+    process.stdout.write(JSON.stringify({ type: "item.completed", item: { type: "agent_message", text: result } }) + "\n");
+    process.stdout.write(JSON.stringify({ type: "turn.completed", usage: { input_tokens: 1, output_tokens: 1 } }) + "\n");
+  }
 } else if (argv.includes("--output-format")) {
   // Claude-style single JSON result.
   if (process.env["FAKE_IS_ERROR"] === "1") {
