@@ -60,9 +60,31 @@ export interface ProjectAgent {
   instruction?: string;
 }
 
+/** One step of a declared workflow: run one project agent (Phase 3, ADR-0009). */
+export interface WorkflowStep {
+  id: string;
+  /** Project agent alias declared in the same aicon.yml. */
+  agent: string;
+  prompt?: string;
+  /** Step ids that must complete first, in declaration order. */
+  needs: string[];
+  /** Material template; may reference {{steps.<id>.output}} (runtime, later step). */
+  input?: string;
+  /** Pause for human approval before this step (runtime, later step). */
+  approve: boolean;
+  line: number;
+}
+
+export interface WorkflowDef {
+  name: string;
+  steps: WorkflowStep[];
+  line: number;
+}
+
 export interface ProjectManifest {
   version: 1;
   agents: ProjectAgent[];
+  workflows: WorkflowDef[];
   /** Directory containing aicon.yml. */
   dir: string;
 }

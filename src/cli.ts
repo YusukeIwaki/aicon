@@ -199,6 +199,9 @@ function cmdList(cwd: string): number {
       const e = lock?.agents[a.alias];
       lines.push(`[project] ${a.alias}\t${a.from}\t${e ? `${e.digest.slice(0, 19)}… commit=${(e.commit ?? "-").slice(0, 12)}` : "not locked (run: aicon install)"}`);
     }
+    for (const wf of project.workflows) {
+      lines.push(`[workflow] ${wf.name}\t${wf.steps.length} step(s): ${wf.steps.map((s) => s.id).join(" -> ")}`);
+    }
   }
   for (const [alias, e] of Object.entries(readAliases()).sort()) {
     lines.push(`[global] ${alias}\t${e.source}\t${e.digest.slice(0, 19)}… commit=${(e.commit ?? "-").slice(0, 12)}`);
