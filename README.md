@@ -149,8 +149,16 @@ hint: internal tool for accessing my org: https://github.com/myorg/mycli
 | Skills | 一時領域配置 + プロンプト明示 | `.claude/skills` 配置 + `--add-dir` + プロンプト明示 | 一時領域配置 + プロンプト明示 |
 | 上限エラー | `turn.failed`（終了1）。再試行可能な `error` 行は失敗にしない | `is_error:true`（終了1）をエラーとして分離 | `run.terminal.failed` の `reason`（終了1）。型付き quota は ADR-0005 |
 
-Skills の自動発見や実 MCP での疎通は、実 CLI のテスト端末で継続検証します
+実機検証の状況（2026-12-06、macOS、[#19](https://github.com/YusukeIwaki/aicon/issues/19)）:
+非対話 `exec` の成功経路は3エンジンとも確認済み。Skills は Claude で
+自動発見（`.claude/skills` 配置のみ）でも発動することを確認した
 （[docs/adr/0004-runtime-adapters-and-process.md](docs/adr/0004-runtime-adapters-and-process.md)）。
+実 stdio MCP のツール呼び出しは Codex ではそのまま動作する。Muse は
+作業ディレクトリが muse 側で信頼済みの場合のみ MCP を読み込む（信頼は
+aicon ではなく muse の設定に従う）。Claude Code はサーバ起動と
+ツール一覧の取得までは行うが、非対話ではツール実行の権限が別途必要なため、
+利用者側で事前に許可していないツールは呼び出しに到達しない（この端末で確認）。
+HTTPS MCP と品質 rubric 評価は未検証。
 
 ## 開発
 
