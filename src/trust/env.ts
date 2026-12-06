@@ -33,7 +33,6 @@ export function assertDeclaredEnv(manifest: AgentManifest, hostEnv: NodeJS.Proce
 export function buildChildEnv(
   manifest: AgentManifest,
   hostEnv: NodeJS.ProcessEnv,
-  extraPathDirs: string[],
 ): Record<string, string> {
   const env: Record<string, string> = {};
   for (const name of BASE_ENV_ALLOWLIST) {
@@ -43,9 +42,6 @@ export function buildChildEnv(
   for (const name of [...manifest.env, ...manifest.secrets]) {
     const v = hostEnv[name];
     if (v !== undefined) env[name] = v;
-  }
-  if (extraPathDirs.length > 0) {
-    env["PATH"] = [...extraPathDirs, env["PATH"] ?? ""].filter(Boolean).join(":");
   }
   return env;
 }

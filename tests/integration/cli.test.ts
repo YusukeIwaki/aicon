@@ -239,22 +239,11 @@ describe("REQUIRE comment hints (added spec)", () => {
   });
 });
 
-describe("shipped bin via PATH satisfies REQUIRE (no setup step)", () => {
-  test("a tool shipped in the package bin/ is found without any setup", () => {
-    expect(run(["pull", join(AGENTS, "with-bin"), "--as", "wb"]).code).toBe(0);
-    expect(run(["trust", "approve", "wb", "--yes"]).code).toBe(0);
-    const r = run(["exec", "wb"]);
-    expect(r.code).toBe(0);
-    expect(r.stdout).toContain("fake-agent-result");
-    const rec = JSON.parse(readFileSync(record, "utf8").trim().split("\n").pop()!) as { argv: string[]; env: Record<string, string> };
-    expect(rec.argv.join(" ")).toContain("SKILL.md");
-    expect(rec.env["PATH"]).toContain("/bin");
-  });
-
-  test("the setup command is gone with migration guidance", () => {
-    const r = run(["setup", "wb"]);
+describe("removed surface", () => {
+  test("there is no setup command", () => {
+    const r = run(["setup", "rev"]);
     expect(r.code).toBe(2);
-    expect(r.stderr).toContain("removed");
+    expect(r.stderr).toContain("unknown command");
   });
 });
 

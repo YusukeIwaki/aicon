@@ -81,10 +81,6 @@ export function validatePackage(inputPath: string): ValidatedPackage {
     readUtf8File(skillMd, "SKILL.md");
   }
 
-  // PATH directories are shipped inside the package; they may be absent
-  // (the tools are then simply not on PATH and REQUIRE reports them).
-  for (const d of manifest.pathDirs) resolveInside(dir, d, "PATH");
-
   return { dir, manifest, promptText };
 }
 

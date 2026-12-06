@@ -8,8 +8,8 @@ export const MAX_INPUT_FILE_BYTES = 5 * 1024 * 1024;
 const NAME_RE = /^[a-z0-9][a-z0-9-]*$/;
 const ENV_NAME_RE = /^[A-Z_][A-Z0-9_]*$/;
 const KNOWN = new Set([
-  "VERSION", "FROM", "NAME", "DESCRIPTION", "REQUIRE", "RUN",
-  "PATH", "ENV", "SECRET", "SKILL", "MCP", "PROMPT",
+  "VERSION", "FROM", "NAME", "DESCRIPTION", "REQUIRE",
+  "ENV", "SECRET", "SKILL", "MCP", "PROMPT",
 ]);
 
 function err(line: number, message: string): AiconError {
@@ -83,7 +83,6 @@ export function parseAgentfile(text: string): AgentManifest {
   let promptPath: string | undefined;
   const requires: RequireSpec[] = [];
   const requireSeen = new Set<string>();
-  const pathDirs: string[] = [];
   const env: string[] = [];
   const secrets: string[] = [];
   const envSeen = new Set<string>();
@@ -137,14 +136,6 @@ export function parseAgentfile(text: string): AgentManifest {
         if (requireSeen.has(req.command)) throw err(line, `duplicate REQUIRE: ${req.command}`);
         requireSeen.add(req.command);
         requires.push(req);
-        break;
-      }
-      case "RUN": {
-        throw err(line, "RUN is no longer supported: declare needed tools with \"REQUIRE <cmd> -- <hint>\" and ship any package-local tools in the package itself (see PATH)");
-      }
-      case "PATH": {
-        assertPackageRelative(rest, line, "PATH");
-        pathDirs.push(rest);
         break;
       }
       case "ENV":
@@ -202,6 +193,6 @@ export function parseAgentfile(text: string): AgentManifest {
 
   return {
     version: 1, engine, model, name, description, requires,
-    pathDirs, env, secrets, skills, mcp, promptPath,
+    env, secrets, skills, mcp, promptPath,
   };
 }

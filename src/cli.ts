@@ -8,7 +8,7 @@ import { findProjectDir, loadProjectManifest } from "./manifest/project.ts";
 import { validatePackage } from "./manifest/validate.ts";
 import { resolveAgent } from "./package/resolve.ts";
 import {
-  aiconHome, packagePathDirs, readAliases, readLockFile, resolveAgentSource, verifyCached, writeAliases, writeLockFile,
+  aiconHome, readAliases, readLockFile, resolveAgentSource, verifyCached, writeAliases, writeLockFile,
 } from "./package/store.ts";
 import { probeVersion } from "./runtime/process.ts";
 import { executeAgent } from "./session/session.ts";
@@ -209,7 +209,7 @@ function cmdInspect(p: ParsedArgs, cwd: string): number {
   if (!name) throw usageError("usage: aicon inspect NAME [--json]");
   const agent = resolveAgent(name, cwd);
   const m = agent.manifest;
-  const env = buildChildEnv(m, process.env, packagePathDirs(agent));
+  const env = buildChildEnv(m, process.env);
   const missing = new Set(checkRequires(m, env["PATH"] ?? "").map((x) => x.spec.command));
   const data = {
     name: agent.alias,
@@ -222,7 +222,6 @@ function cmdInspect(p: ParsedArgs, cwd: string): number {
     description: m.description ?? null,
     trusted: isTrusted(agent),
     requires: m.requires.map((r) => ({ command: r.command, hint: r.hint ?? null, found: !missing.has(r.command) })),
-    path: m.pathDirs,
     env: m.env,
     secrets: m.secrets,
     skills: agent.entry.skills.map((s) => s.source).concat(
@@ -250,7 +249,6 @@ function cmdInspect(p: ParsedArgs, cwd: string): number {
   for (const r of data.requires) {
     out.push(`  require: ${r.command} ${r.found ? "(found)" : "(MISSING)"}${r.hint ? ` -- ${r.hint}` : ""}`);
   }
-  for (const d of data.path) out.push(`  path: ${d}`);
   for (const e of data.env) out.push(`  env: ${e}`);
   for (const s of data.secrets) out.push(`  secret: ${s} (value hidden)`);
   for (const s of data.skills) out.push(`  skill: ${s}`);
@@ -260,12 +258,6 @@ function cmdInspect(p: ParsedArgs, cwd: string): number {
   out.push(`  prompt: ${data.prompt}`);
   process.stdout.write(out.join("\n") + "\n");
   return ExitCode.Ok;
-}
-
-function cmdSetupRemoved(): never {
-  throw usageError(
-    "\"aicon setup\" was removed: there is no setup step. Ship package-local tools in the package (PATH) and declare external tools with REQUIRE; run \"aicon doctor NAME\" to check what is missing",
-  );
 }
 
 async function cmdRunExec(kind: "run" | "exec", p: ParsedArgs, cwd: string): Promise<number> {
@@ -367,7 +359,7 @@ function cmdDoctor(p: ParsedArgs, cwd: string): number {
   const name = p.positionals[0];
   if (name) {
     const agent = resolveAgent(name, cwd);
-    const env = buildChildEnv(agent.manifest, process.env, packagePathDirs(agent));
+    const env = buildChildEnv(agent.manifest, process.env);
     const missing = checkRequires(agent.manifest, env["PATH"] ?? "");
     process.stdout.write(`agent ${agent.alias}: engine=${agent.manifest.engine} trusted=${isTrusted(agent)}\n`);
     if (missing.length > 0) {
@@ -422,7 +414,6 @@ async function dispatch(argv: string[]): Promise<number> {
     case "install": return cmdInstall(parseArgs(rest, new Set()), cwd);
     case "list": return cmdList(cwd);
     case "inspect": return cmdInspect(parseArgs(rest, new Set()), cwd);
-    case "setup": return cmdSetupRemoved();
     case "run": return cmdRunExec("run", parseArgs(rest, new Set(["file", "output", "timeout"])), cwd);
     case "exec": return cmdRunExec("exec", parseArgs(rest, new Set(["file", "output", "timeout"])), cwd);
     case "update": return cmdUpdate(parseArgs(rest, new Set()), cwd);

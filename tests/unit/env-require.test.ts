@@ -24,15 +24,10 @@ describe("S04 child environment is an allowlist", () => {
   } as NodeJS.ProcessEnv;
 
   test("declared vars pass, unrelated secrets do not", () => {
-    const env = buildChildEnv(MANIFEST, host, []);
+    const env = buildChildEnv(MANIFEST, host);
     expect(env["PUBLIC_NAME"]).toBe("ok");
     expect(env["TEST_SECRET"]).toBe("s3cr3t-value");
     expect(env["UNRELATED_SECRET"]).toBeUndefined();
-  });
-
-  test("extra PATH dirs are prepended for the child only", () => {
-    const env = buildChildEnv(MANIFEST, host, ["/stage/bin"]);
-    expect(env["PATH"]?.startsWith("/stage/bin:")).toBe(true);
   });
 
   test("S05 secret values are masked in output", () => {

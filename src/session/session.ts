@@ -4,7 +4,7 @@ import { basename, join } from "node:path";
 import { AiconError, ExitCode } from "../errors.ts";
 import { EventSink, type OutputMode } from "../events/events.ts";
 import type { ResolvedAgent } from "../package/store.ts";
-import { aiconHome, packagePathDirs } from "../package/store.ts";
+import { aiconHome } from "../package/store.ts";
 import { ClaudeAdapter } from "../runtime/claude.ts";
 import { CodexAdapter } from "../runtime/codex.ts";
 import { MuseAdapter } from "../runtime/muse.ts";
@@ -67,7 +67,7 @@ export async function preflight(agent: ResolvedAgent): Promise<RuntimeAdapter> {
     );
   }
   assertDeclaredEnv(agent.manifest, process.env);
-  const env = buildChildEnv(agent.manifest, process.env, packagePathDirs(agent));
+  const env = buildChildEnv(agent.manifest, process.env);
   assertRequires(agent.manifest, env["PATH"] ?? "");
   return adapter;
 }
@@ -120,7 +120,7 @@ export async function executeAgent(agent: ResolvedAgent, opts: ExecuteOptions): 
     });
 
     const { instructions, userInput, prompt } = composePrompts(agent, opts, materializedSkills);
-    const env = buildChildEnv(agent.manifest, process.env, packagePathDirs(agent));
+    const env = buildChildEnv(agent.manifest, process.env);
     const spec: SessionSpec = {
       id, cwd: opts.cwd, model: agent.manifest.model, prompt, instructions,
       userInput, skillDirs: materializedSkills, mcp: agent.manifest.mcp,

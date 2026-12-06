@@ -1,9 +1,0 @@
-VERSION 1
-FROM codex:default
-NAME with-bin
-DESCRIPTION Ships a local tool in bin/ (no setup step)
-REQUIRE mytool -- internal tool shipped in this package under bin/
-PATH bin
-ENV FAKE_RECORD
-SKILL skills/demo
-PROMPT ./instructions.md

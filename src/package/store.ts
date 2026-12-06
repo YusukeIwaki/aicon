@@ -26,10 +26,6 @@ export function packageDir(digest: string): string {
   return join(aiconHome(), "packages", "sha256", digestHex(digest));
 }
 
-/** Absolute PATH directories shipped inside the package (PATH instruction). */
-export function packagePathDirs(agent: { packageDir: string; manifest: { pathDirs: string[] } }): string[] {
-  return agent.manifest.pathDirs.map((d) => join(agent.packageDir, d));
-}
 
 function readJson<T>(path: string, fallback: T): T {
   if (!existsSync(path)) return fallback;

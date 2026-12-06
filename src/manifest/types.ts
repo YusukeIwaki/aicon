@@ -34,8 +34,6 @@ export interface AgentManifest {
   name: string;
   description?: string;
   requires: RequireSpec[];
-  /** Package-relative directories (shipped in the package) prepended to the child PATH. */
-  pathDirs: string[];
   env: string[];
   secrets: string[];
   skills: SkillRef[];

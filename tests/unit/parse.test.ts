@@ -8,7 +8,6 @@ DESCRIPTION 工数管理システムの作業記録と勤怠記録の整合性�
 REQUIRE git
 REQUIRE gh
 REQUIRE my-org-cli -- refer https://github.com/myorg/mycli
-PATH bin
 ENV TIME_TRACKING_USERNAME
 SECRET TIME_TRACKING_PASSWORD
 SKILL skills/review
@@ -24,7 +23,6 @@ describe("A01 parseAgentfile: valid input becomes typed IR", () => {
     expect(m.engine).toBe("codex");
     expect(m.model).toBe("default");
     expect(m.requires.map((r) => r.command)).toEqual(["git", "gh", "my-org-cli"]);
-    expect(m.pathDirs).toEqual(["bin"]);
     expect(m.env).toEqual(["TIME_TRACKING_USERNAME"]);
     expect(m.secrets).toEqual(["TIME_TRACKING_PASSWORD"]);
     expect(m.skills).toHaveLength(1);
@@ -75,7 +73,8 @@ describe("A02 parseAgentfile: errors carry line numbers", () => {
     ["duplicate FROM", VALID + "FROM codex:default\n"],
     ["missing PROMPT", VALID.replace("PROMPT ./instructions.md\n", "")],
     ["broken JSON argv", VALID.replace('MCP playwright stdio ["npx", "-y", "@playwright/mcp@0.0.1"]', "MCP playwright stdio [npx, -y]")],
-    ["RUN removed with migration guidance", VALID + 'RUN ["sh", "./setup.sh"]\n'],
+    ["RUN is unknown", VALID + 'RUN ["sh", "./setup.sh"]\n'],
+    ["PATH is unknown", VALID + "PATH bin\n"],
     ["missing VERSION", VALID.replace("VERSION 1\n", "")],
     ["duplicate REQUIRE", VALID + "REQUIRE git\n"],
     ["empty comment after --", VALID.replace("-- refer https://github.com/myorg/mycli", "--")],

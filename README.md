@@ -38,7 +38,6 @@ REQUIRE git
 REQUIRE gh
 # 社内ツール等は -- の後に自由文で入手先を宣言できる（後述）
 REQUIRE timetrack-cli -- refer https://github.com/myorg/timetrack-cli
-PATH bin                     # パッケージ同梱の bin/ を子プロセスPATHへ追加（任意）
 ENV TIME_TRACKING_USERNAME   # 値ではなく変数名を宣言。秘密は SECRET
 SECRET TIME_TRACKING_PASSWORD
 SKILL skills/time-tracking-review
