@@ -273,7 +273,9 @@ function cmdInspect(p: ParsedArgs, cwd: string): number {
     ),
     mcp: m.mcp.map((x) => x.transport === "stdio"
       ? { name: x.name, transport: x.transport, argv: x.argv }
-      : { name: x.name, transport: x.transport, url: x.url }),
+      : x.transport === "http"
+        ? { name: x.name, transport: x.transport, url: x.url }
+        : { name: x.name, transport: x.transport }),
     prompt: m.promptPath,
     projectInstruction: agent.projectInstructionPath ?? null,
     agents: agent.children.map(childInspectData),
@@ -298,7 +300,11 @@ function cmdInspect(p: ParsedArgs, cwd: string): number {
   for (const s of data.secrets) out.push(`  secret: ${s} (value hidden)`);
   for (const s of data.skills) out.push(`  skill: ${s}`);
   for (const x of data.mcp) {
-    out.push(x.transport === "stdio" ? `  mcp: ${x.name} stdio ${JSON.stringify(x.argv)}` : `  mcp: ${x.name} http ${x.url}`);
+    out.push(x.transport === "stdio"
+      ? `  mcp: ${x.name} stdio ${JSON.stringify(x.argv)}`
+      : x.transport === "http"
+        ? `  mcp: ${x.name} http ${x.url}`
+        : `  mcp: ${x.name} existing (runtime-configured)`);
   }
   pushAgentTree(out, data.agents, "  ");
   out.push(`  prompt: ${data.prompt}`);

@@ -16,7 +16,13 @@ export interface RequireSpec {
 
 export type McpSpec =
   | { name: string; transport: "stdio"; argv: string[]; line: number }
-  | { name: string; transport: "http"; url: string; line: number };
+  | { name: string; transport: "http"; url: string; line: number }
+  /**
+   * Reference to a server the runtime CLI already has configured (and, for
+   * OAuth servers, logged in) under this name. aicon injects no config and
+   * holds no credentials; the runtime's own entry is used as-is (#32).
+   */
+  | { name: string; transport: "existing"; line: number };
 
 export interface SkillRef {
   /** Raw token as written: a package-relative path or a `github:`/`git:` ref. */

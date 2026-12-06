@@ -33,6 +33,7 @@ export class CodexAdapter implements RuntimeAdapter {
   private mcpArgs(spec: SessionSpec): string[] {
     const args: string[] = [];
     for (const m of spec.mcp) {
+      if (m.transport === "existing") continue; // the runtime's own entry is used
       if (m.transport === "stdio") {
         args.push("-c", `mcp_servers.${m.name}.command=${JSON.stringify(m.argv[0])}`);
         if (m.argv.length > 1) {

@@ -163,6 +163,9 @@ export function parseAgentfile(text: string): AgentManifest {
         mcpSeen.add(mcpName);
         if (transport === "stdio") {
           mcp.push({ name: mcpName, transport: "stdio", argv: parseJsonArgv(tail.join(" "), line, "MCP stdio argv"), line });
+        } else if (transport === "existing") {
+          if (tail.length > 0) throw err(line, "MCP existing takes no further arguments");
+          mcp.push({ name: mcpName, transport: "existing", line });
         } else if (transport === "http") {
           const url = tail.join(" ");
           let parsed: URL;
@@ -175,7 +178,7 @@ export function parseAgentfile(text: string): AgentManifest {
           if (parsed.username || parsed.password) throw err(line, `MCP http URL must not embed credentials`);
           mcp.push({ name: mcpName, transport: "http", url, line });
         } else {
-          throw err(line, `MCP transport must be "stdio" or "http", got: ${transport ?? "(empty)"}`);
+          throw err(line, `MCP transport must be "stdio", "http" or "existing", got: ${transport ?? "(empty)"}`);
         }
         break;
       }

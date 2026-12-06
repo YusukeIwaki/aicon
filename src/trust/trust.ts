@@ -31,7 +31,9 @@ function hashResolved(
   for (const mcp of manifest.mcp) {
     h.update(mcp.transport === "stdio"
       ? `mcp:${mcp.name}:stdio:${JSON.stringify(mcp.argv)}\n`
-      : `mcp:${mcp.name}:http:${mcp.url}\n`);
+      : mcp.transport === "http"
+        ? `mcp:${mcp.name}:http:${mcp.url}\n`
+        : `mcp:${mcp.name}:existing\n`);
   }
   for (const name of manifest.env) h.update(`env:${name}\n`);
   for (const name of manifest.secrets) h.update(`secret:${name}\n`);

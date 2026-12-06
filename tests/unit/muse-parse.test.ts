@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { mkdtempSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
+import type { SessionSpec } from "../../src/runtime/types.ts";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { MuseAdapter, museMcpWorkspaceWarning, museWorkspaceTrust } from "../../src/runtime/muse.ts";
@@ -46,6 +47,22 @@ describe("MuseAdapter.parseHeadlessOutput (shapes verified against muse 1.4.25 +
       text: "plain result",
       messages: ["plain result"],
     });
+  });
+
+  test("existing MCP servers get no -c injection; muse uses its own login (#32)", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "aicon-muse-existing-"));
+    const spec: SessionSpec = {
+      id: "t", cwd: "/tmp", model: "default", prompt: "p", instructions: "i",
+      userInput: "u", skillDirs: [], env: {}, tempDir: dir, timeoutMs: null,
+      mcp: [
+        { name: "oyobidashi", transport: "existing", line: 1 },
+        { name: "probe", transport: "stdio", argv: ["python3", "s.py"], line: 2 },
+      ],
+    };
+    const plan = await adapter.prepareHeadless(spec);
+    const joined = plan.argv.join(" ");
+    expect(joined).not.toContain("mcpServers.oyobidashi");
+    expect(joined).toContain("mcpServers.probe.command=");
   });
 });
 

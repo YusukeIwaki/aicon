@@ -41,9 +41,12 @@ export class ClaudeAdapter implements RuntimeAdapter {
   private commonArgs(spec: SessionSpec): string[] {
     const args: string[] = [];
     if (spec.model !== "default") args.push("--model", spec.model);
-    if (spec.mcp.length > 0) {
+    // "existing" servers are the runtime's own configured entries: they are
+    // never written into the session config (its login must be reused).
+    const injected = spec.mcp.filter((m) => m.transport !== "existing");
+    if (injected.length > 0) {
       const servers: Record<string, unknown> = {};
-      for (const m of spec.mcp) {
+      for (const m of injected) {
         servers[m.name] = m.transport === "stdio"
           ? { command: m.argv[0], args: m.argv.slice(1) }
           : { type: "http", url: m.url };

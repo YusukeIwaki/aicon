@@ -43,6 +43,7 @@ SECRET TIME_TRACKING_PASSWORD
 SKILL skills/time-tracking-review
 MCP playwright stdio ["npx", "-y", "@playwright/mcp@<pinned-version>"]
 MCP atlassian http https://mcp.atlassian.com/v2/mcp
+# MCP oyobidashi existing   # ランタイムCLI側で設定・ログイン済みのサーバを同名で参照
 PROMPT ./instructions.md
 ```
 

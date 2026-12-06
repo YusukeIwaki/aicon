@@ -1,7 +1,15 @@
 import { describe, expect, test } from "bun:test";
 import { CodexAdapter } from "../../src/runtime/codex.ts";
+import type { SessionSpec } from "../../src/runtime/types.ts";
 
 const adapter = new CodexAdapter();
+
+function spec(mcp: SessionSpec["mcp"]): SessionSpec {
+  return {
+    id: "t", cwd: "/tmp", model: "default", prompt: "p", instructions: "i",
+    userInput: "u", skillDirs: [], mcp, env: {}, tempDir: "/tmp", timeoutMs: null,
+  };
+}
 
 describe("CodexAdapter.parseHeadlessOutput", () => {
   test("extracts agent messages from the JSONL event stream", () => {
@@ -68,6 +76,16 @@ describe("CodexAdapter.parseHeadlessOutput", () => {
     const parsed = adapter.parseHeadlessOutput(out);
     expect(parsed.error).toBeUndefined();
     expect(parsed.text).toBe("done");
+  });
+
+  test("existing MCP servers get no -c injection; the runtime uses its own config (#32)", async () => {
+    const plan = await adapter.prepareHeadless(spec([
+      { name: "oyobidashi-", transport: "existing", line: 1 },
+      { name: "probe", transport: "stdio", argv: ["python3", "s.py"], line: 2 },
+    ]));
+    const joined = plan.argv.join(" ");
+    expect(joined).not.toContain("mcp_servers.oyobidashi-");
+    expect(joined).toContain("mcp_servers.probe.command=");
   });
 
   test("plain stdout still falls back to text (fake CLIs, non-JSON errors)", () => {

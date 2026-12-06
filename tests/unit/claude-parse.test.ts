@@ -76,4 +76,26 @@ describe("ClaudeAdapter MCP tool permission (declared servers, #25)", () => {
     const plan = await adapter.prepareHeadless(spec([]));
     expect(plan.argv.some((a) => a.startsWith("--allowedTools"))).toBe(false);
   });
+
+  test("existing servers are allowed but never written into --mcp-config (#32)", async () => {
+    const s = spec([
+      { name: "oyobidashi", transport: "existing", line: 1 },
+      { name: "probe", transport: "stdio", argv: ["python3", "s.py"], line: 2 },
+    ]);
+    const plan = await adapter.prepareHeadless(s);
+    expect(plan.argv).toContain("--allowedTools=mcp__oyobidashi,mcp__probe");
+    expect(plan.argv).toContain("--mcp-config");
+    const { readFileSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const cfg = JSON.parse(readFileSync(join(s.tempDir, "mcp-config.json"), "utf8")) as {
+      mcpServers: Record<string, unknown>;
+    };
+    expect(Object.keys(cfg.mcpServers)).toEqual(["probe"]);
+
+    const onlyExisting = await adapter.prepareHeadless(spec([
+      { name: "oyobidashi", transport: "existing", line: 1 },
+    ]));
+    expect(onlyExisting.argv).toContain("--allowedTools=mcp__oyobidashi");
+    expect(onlyExisting.argv).not.toContain("--mcp-config");
+  });
 });

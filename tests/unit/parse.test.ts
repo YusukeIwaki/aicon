@@ -59,6 +59,12 @@ describe("A01 parseAgentfile: valid input becomes typed IR", () => {
       .toBe("refer: https://github.com/myorg/mycli");
   });
 
+  test("MCP <name> existing references a runtime-configured server (#32)", () => {
+    const m = parseAgentfile(VALID + "MCP oyobidashi existing\n");
+    expect(m.mcp[2]).toEqual({ name: "oyobidashi", transport: "existing", line: 14 });
+    expect(() => parseAgentfile(VALID + "MCP oyobidashi existing extra\n")).toThrow(/Agentfile:\d+:/);
+  });
+
   test("CRLF and comments are accepted", () => {
     const m = parseAgentfile(VALID.replaceAll("\n", "\r\n"));
     expect(m.name).toBe("attendance-checker");

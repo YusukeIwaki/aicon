@@ -117,6 +117,7 @@ export class MuseAdapter implements RuntimeAdapter {
     const args: string[] = ["--workspace", spec.cwd];
     if (spec.model !== "default") args.push("--model", spec.model);
     for (const m of spec.mcp) {
+      if (m.transport === "existing") continue; // muse refuses -c for its own entries; its login is used
       if (m.transport === "stdio") {
         args.push("-c", `mcpServers.${m.name}.command=${JSON.stringify(m.argv[0])}`);
         args.push("-c", `mcpServers.${m.name}.args=${JSON.stringify(m.argv.slice(1))}`);
