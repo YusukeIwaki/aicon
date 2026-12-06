@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { AiconError } from "../../src/errors.ts";
 import { parseAgentfile } from "../../src/manifest/parse.ts";
-import { assertRequires, checkRequires, requireHints } from "../../src/setup/require.ts";
-import { buildChildEnv, buildSetupEnv, redact, secretValues } from "../../src/trust/env.ts";
+import { assertRequires, checkRequires, requireHints } from "../../src/requirements.ts";
+import { buildChildEnv, redact, secretValues } from "../../src/trust/env.ts";
 
 const MANIFEST = parseAgentfile(`VERSION 1
 FROM codex:default
@@ -28,13 +28,6 @@ describe("S04 child environment is an allowlist", () => {
     expect(env["PUBLIC_NAME"]).toBe("ok");
     expect(env["TEST_SECRET"]).toBe("s3cr3t-value");
     expect(env["UNRELATED_SECRET"]).toBeUndefined();
-  });
-
-  test("setup env excludes secrets and API keys", () => {
-    const env = buildSetupEnv(MANIFEST, { ...host, ANTHROPIC_API_KEY: "k" }, []);
-    expect(env["TEST_SECRET"]).toBeUndefined();
-    expect(env["ANTHROPIC_API_KEY"]).toBeUndefined();
-    expect(env["PUBLIC_NAME"]).toBe("ok");
   });
 
   test("extra PATH dirs are prepended for the child only", () => {

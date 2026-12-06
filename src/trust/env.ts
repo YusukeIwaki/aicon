@@ -50,29 +50,6 @@ export function buildChildEnv(
   return env;
 }
 
-/** Setup runs without business secrets (spec section 11). */
-export function buildSetupEnv(
-  manifest: AgentManifest,
-  hostEnv: NodeJS.ProcessEnv,
-  extraPathDirs: string[],
-): Record<string, string> {
-  const env: Record<string, string> = {};
-  for (const name of BASE_ENV_ALLOWLIST) {
-    const v = hostEnv[name];
-    if (v !== undefined) env[name] = v;
-  }
-  for (const name of manifest.env) {
-    const v = hostEnv[name];
-    if (v !== undefined) env[name] = v;
-  }
-  delete env["OPENAI_API_KEY"];
-  delete env["ANTHROPIC_API_KEY"];
-  if (extraPathDirs.length > 0) {
-    env["PATH"] = [...extraPathDirs, env["PATH"] ?? ""].filter(Boolean).join(":");
-  }
-  return env;
-}
-
 /** Values that must be masked in events/errors: declared secrets + API keys. */
 export function secretValues(manifest: AgentManifest, hostEnv: NodeJS.ProcessEnv): string[] {
   const names = [...manifest.secrets, "OPENAI_API_KEY", "ANTHROPIC_API_KEY"];

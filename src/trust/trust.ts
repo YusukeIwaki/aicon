@@ -23,7 +23,6 @@ export function configDigest(agent: ResolvedAgent): string {
   }
   for (const name of m.env) h.update(`env:${name}\n`);
   for (const name of m.secrets) h.update(`secret:${name}\n`);
-  for (const argv of m.run) h.update(`run:${JSON.stringify(argv)}\n`);
   if (agent.projectInstructionPath && existsSync(agent.projectInstructionPath)) {
     h.update("instruction:\n");
     h.update(readFileSync(agent.projectInstructionPath));

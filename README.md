@@ -38,8 +38,7 @@ REQUIRE git
 REQUIRE gh
 # 社内ツール等は -- の後に自由文で入手先を宣言できる（後述）
 REQUIRE timetrack-cli -- refer https://github.com/myorg/timetrack-cli
-RUN ["sh", "./setup.sh"]     # aicon setup のときだけ、承認後に実行
-PATH bin                     # setup 領域内の相対Dirを子プロセスPATHへ追加
+PATH bin                     # パッケージ同梱の bin/ を子プロセスPATHへ追加（任意）
 ENV TIME_TRACKING_USERNAME   # 値ではなく変数名を宣言。秘密は SECRET
 SECRET TIME_TRACKING_PASSWORD
 SKILL skills/time-tracking-review
@@ -57,11 +56,11 @@ aicon validate ./attendance-checker
 ## 使い方
 
 ```sh
-# 取得（検証とキャッシュのみ。setup は実行されない）
+# 取得（検証とキャッシュのみ。コードは実行されない）
 aicon pull github:example-org/agents//rails-reviewer@v1.2.0 --as rails-reviewer
-aicon inspect rails-reviewer          # 定義・出所・REQUIRE・MCP・RUN を確認
+aicon inspect rails-reviewer          # 定義・出所・REQUIRE・MCP を確認
 aicon trust approve rails-reviewer    # この構成を承認
-aicon setup rails-reviewer            # RUN がある場合のみ
+aicon doctor rails-reviewer           # 必要なツールが揃っているか確認（不足時はヒント表示）
 
 # 任意のディレクトリで実行
 cd ~/work/my-rails-app
@@ -117,17 +116,17 @@ hint: internal tool for accessing my org: https://github.com/myorg/mycli
 | 2 | 引数・構文・入力不正 |
 | 3 | 依存取得、ロックまたはキャッシュの不整合 |
 | 4 | 未承認、ポリシー違反 |
-| 5 | 未セットアップ、必要なツール・環境変数の不足 |
+| 5 | 必要なツール・環境変数の不足 |
 | 6 | ランタイム非対応、起動・実行失敗 |
 | 7 | タイムアウト |
 | 130 / 143 | SIGINT / SIGTERM |
 
 ## 脅威モデル（要約）
 
-- パッケージ信頼と OS 隔離は別物です。ホストで動くエージェントや RUN、
+- パッケージ信頼と OS 隔離は別物です。ホストで動くエージェントや
   MCP は利用者の権限でコードを実行し得ます。承認・ロックは低減策です。
 - `pull` / `install` は取得と検証のみです。コードが走るのは承認後の
-  `setup` と実行時だけです。
+  実行時だけです（aicon に setup 手順はありません）。
 - 指定した CLI の承認・サンドボックスは無効化しません
   （危険系フラグを自動指定しません）。
 - 子プロセスの環境変数は許可リスト + 宣言された `ENV`/`SECRET` のみ。
@@ -136,7 +135,7 @@ hint: internal tool for accessing my org: https://github.com/myorg/mycli
 - 差分や文書などの入力資料は「資料」として分離して渡します。
 
 状態は `~/.aicon`（環境変数 `AICON_HOME` で変更可）に置きます:
-`aliases.json`、`packages/sha256/`（不変キャッシュ）、`setup/`、
+`aliases.json`、`packages/sha256/`（不変キャッシュ）、
 `trust.json`、`sessions/<id>/meta.json`（本文なし）。
 
 ## ランタイム対応表（Phase 1 実装範囲）

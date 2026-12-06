@@ -1,7 +1,7 @@
 import {
   cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync,
 } from "node:fs";
-import { homedir, arch, platform } from "node:os";
+import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { AiconError, ExitCode } from "../errors.ts";
 import type { LockAgentEntry, LockFile, LockSkillEntry } from "../manifest/types.ts";
@@ -15,13 +15,9 @@ export function aiconHome(): string {
   return process.env["AICON_HOME"] ?? join(homedir(), ".aicon");
 }
 
-export function platformId(): string {
-  return `${platform()}-${arch()}`;
-}
-
 export function ensureHome(): void {
   const home = aiconHome();
-  for (const sub of ["packages/sha256", "setup", "sessions", "tmp"]) {
+  for (const sub of ["packages/sha256", "sessions", "tmp"]) {
     mkdirSync(join(home, sub), { recursive: true });
   }
 }
@@ -30,8 +26,9 @@ export function packageDir(digest: string): string {
   return join(aiconHome(), "packages", "sha256", digestHex(digest));
 }
 
-export function setupDir(digest: string): string {
-  return join(aiconHome(), "setup", digestHex(digest), platformId());
+/** Absolute PATH directories shipped inside the package (PATH instruction). */
+export function packagePathDirs(agent: { packageDir: string; manifest: { pathDirs: string[] } }): string[] {
+  return agent.manifest.pathDirs.map((d) => join(agent.packageDir, d));
 }
 
 function readJson<T>(path: string, fallback: T): T {

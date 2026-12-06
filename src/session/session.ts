@@ -4,14 +4,13 @@ import { basename, join } from "node:path";
 import { AiconError, ExitCode } from "../errors.ts";
 import { EventSink, type OutputMode } from "../events/events.ts";
 import type { ResolvedAgent } from "../package/store.ts";
-import { aiconHome } from "../package/store.ts";
+import { aiconHome, packagePathDirs } from "../package/store.ts";
 import { ClaudeAdapter } from "../runtime/claude.ts";
 import { CodexAdapter } from "../runtime/codex.ts";
 import { MuseAdapter } from "../runtime/muse.ts";
 import { runHeadless, runInteractive } from "../runtime/process.ts";
 import type { RuntimeAdapter, SessionSpec } from "../runtime/types.ts";
-import { assertRequires } from "../setup/require.ts";
-import { isSetUp, setupPathDirs } from "../setup/setup.ts";
+import { assertRequires } from "../requirements.ts";
 import { assertDeclaredEnv, buildChildEnv, redact, secretValues } from "../trust/env.ts";
 import { isTrusted } from "../trust/trust.ts";
 
@@ -67,14 +66,8 @@ export async function preflight(agent: ResolvedAgent): Promise<RuntimeAdapter> {
       ExitCode.Trust,
     );
   }
-  if (agent.manifest.run.length > 0 && !isSetUp(agent)) {
-    throw new AiconError(
-      `agent "${agent.alias}" has not been set up; run "aicon setup ${agent.alias}"`,
-      ExitCode.MissingDependency,
-    );
-  }
   assertDeclaredEnv(agent.manifest, process.env);
-  const env = buildChildEnv(agent.manifest, process.env, setupPathDirs(agent));
+  const env = buildChildEnv(agent.manifest, process.env, packagePathDirs(agent));
   assertRequires(agent.manifest, env["PATH"] ?? "");
   return adapter;
 }
@@ -127,7 +120,7 @@ export async function executeAgent(agent: ResolvedAgent, opts: ExecuteOptions): 
     });
 
     const { instructions, userInput, prompt } = composePrompts(agent, opts, materializedSkills);
-    const env = buildChildEnv(agent.manifest, process.env, setupPathDirs(agent));
+    const env = buildChildEnv(agent.manifest, process.env, packagePathDirs(agent));
     const spec: SessionSpec = {
       id, cwd: opts.cwd, model: agent.manifest.model, prompt, instructions,
       userInput, skillDirs: materializedSkills, mcp: agent.manifest.mcp,

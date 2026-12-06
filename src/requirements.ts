@@ -1,5 +1,5 @@
-import { AiconError, ExitCode, type Hint } from "../errors.ts";
-import type { AgentManifest, RequireSpec } from "../manifest/types.ts";
+import { AiconError, ExitCode, type Hint } from "./errors.ts";
+import type { AgentManifest, RequireSpec } from "./manifest/types.ts";
 
 export interface MissingRequirement {
   spec: RequireSpec;

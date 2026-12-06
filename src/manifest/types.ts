@@ -34,9 +34,7 @@ export interface AgentManifest {
   name: string;
   description?: string;
   requires: RequireSpec[];
-  /** Setup commands (argv arrays), executed in order by `aicon setup` only. */
-  run: string[][];
-  /** Package/stage-relative directories appended to the child PATH. */
+  /** Package-relative directories (shipped in the package) prepended to the child PATH. */
   pathDirs: string[];
   env: string[];
   secrets: string[];

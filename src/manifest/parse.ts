@@ -83,7 +83,6 @@ export function parseAgentfile(text: string): AgentManifest {
   let promptPath: string | undefined;
   const requires: RequireSpec[] = [];
   const requireSeen = new Set<string>();
-  const run: string[][] = [];
   const pathDirs: string[] = [];
   const env: string[] = [];
   const secrets: string[] = [];
@@ -141,8 +140,7 @@ export function parseAgentfile(text: string): AgentManifest {
         break;
       }
       case "RUN": {
-        run.push(parseJsonArgv(rest, line, "RUN"));
-        break;
+        throw err(line, "RUN is no longer supported: declare needed tools with \"REQUIRE <cmd> -- <hint>\" and ship any package-local tools in the package itself (see PATH)");
       }
       case "PATH": {
         assertPackageRelative(rest, line, "PATH");
@@ -203,7 +201,7 @@ export function parseAgentfile(text: string): AgentManifest {
   if (promptPath === undefined) throw err(lines.length, "missing required PROMPT");
 
   return {
-    version: 1, engine, model, name, description, requires, run,
+    version: 1, engine, model, name, description, requires,
     pathDirs, env, secrets, skills, mcp, promptPath,
   };
 }
