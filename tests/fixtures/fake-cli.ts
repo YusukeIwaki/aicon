@@ -5,6 +5,8 @@
 //   FAKE_EXIT      exit code (default 0)
 //   FAKE_SLEEP_MS  sleep before answering
 //   FAKE_LEAK_VAR  print the value of the named env var (redaction tests)
+//   FAKE_ORPHAN_MS spawn a detached grandchild holding stdout, then sleep
+import { spawn } from "node:child_process";
 import { appendFileSync } from "node:fs";
 
 const argv = process.argv.slice(2);
@@ -20,6 +22,14 @@ if (record) {
     if (process.env[name] !== undefined) env[name] = process.env[name]!;
   }
   appendFileSync(record, JSON.stringify({ argv, cwd: process.cwd(), env }) + "\n");
+}
+
+const orphanMs = Number(process.env["FAKE_ORPHAN_MS"] ?? "0");
+if (orphanMs > 0) {
+  // Detached grandchild in its own process group, inheriting our stdout:
+  // simulates a runtime helper that survives a group kill and holds the pipe.
+  const g = spawn("bun", ["-e", `Bun.sleepSync(${orphanMs})`], { detached: true, stdio: ["ignore", "inherit", "inherit"] });
+  g.unref();
 }
 
 const sleepMs = Number(process.env["FAKE_SLEEP_MS"] ?? "0");

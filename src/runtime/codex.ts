@@ -69,18 +69,26 @@ export class CodexAdapter implements RuntimeAdapter {
 
   parseHeadlessOutput(stdout: string): { text: string; messages: string[] } {
     const messages: string[] = [];
+    const plainLines: string[] = [];
     for (const line of stdout.split("\n")) {
       const t = line.trim();
-      if (!t.startsWith("{")) continue;
+      if (!t.startsWith("{")) {
+        if (t) plainLines.push(line);
+        continue;
+      }
       try {
         const ev = JSON.parse(t) as { type?: string; item?: { type?: string; text?: string } };
         if (ev.item?.type === "agent_message" && typeof ev.item.text === "string") {
           messages.push(ev.item.text);
         }
-      } catch { /* not JSON: ignore in structured pass */ }
+        // Structured event line: never surface raw JSON as result text
+        // (e.g. a partial stream after a timeout kill).
+      } catch {
+        plainLines.push(line);
+      }
     }
     if (messages.length > 0) return { text: messages[messages.length - 1]!, messages };
-    const text = stdout.trim();
+    const text = plainLines.join("\n").trim();
     return { text, messages: text ? [text] : [] };
   }
 }

@@ -25,6 +25,7 @@ function run(args: string[], opts: { cwd?: string; env?: Record<string, string>;
     FAKE_EXIT: "0",
     FAKE_SLEEP_MS: "0",
     FAKE_LEAK_VAR: "__none__",
+    FAKE_ORPHAN_MS: "0",
     TEST_SECRET: "topsecret-value",
     ...(opts.env ?? {}),
   };
@@ -112,6 +113,15 @@ describe("pull -> trust -> exec lifecycle (S01, R03, R06)", () => {
     expect(r.code).toBe(7);
     expect(Date.now() - started).toBeLessThan(6000);
   });
+
+  test("R05 timeout still finishes promptly when a detached grandchild holds stdout", () => {
+    const started = Date.now();
+    const r = run(["exec", "rev", "--timeout", "1"], {
+      env: { FAKE_SLEEP_MS: "8000", FAKE_ORPHAN_MS: "15000" },
+    });
+    expect(r.code).toBe(7);
+    expect(Date.now() - started).toBeLessThan(9000);
+  }, 15_000);
 
   test("R08 run without a TTY is a usage error; sessions are listed", () => {
     expect(run(["run", "rev"]).code).toBe(2);

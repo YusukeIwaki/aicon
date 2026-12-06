@@ -55,8 +55,26 @@ export function runHeadless(plan: LaunchPlan, timeoutMs: number | null): Promise
     let stdout = "";
     let stderr = "";
     let stopReason: "timeout" | "cancelled" | null = null;
+    let exitCodeSeen: number | null = null;
+    let settled = false;
     let killTimer: ReturnType<typeof setTimeout> | undefined;
+    let forceTimer: ReturnType<typeof setTimeout> | undefined;
     let timeoutTimer: ReturnType<typeof setTimeout> | undefined;
+
+    const settle = (fn: () => void): void => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      fn();
+    };
+    const outcome = (): HeadlessOutcome => ({
+      status: stopReason === "timeout" ? "timeout"
+        : stopReason === "cancelled" ? "cancelled"
+        : exitCodeSeen === 0 ? "success" : "failed",
+      exitCode: exitCodeSeen,
+      stdout,
+      stderr,
+    });
 
     const stopGroup = (signal: NodeJS.Signals): void => {
       if (child.pid !== undefined) {
@@ -71,7 +89,18 @@ export function runHeadless(plan: LaunchPlan, timeoutMs: number | null): Promise
       if (stopReason) return;
       stopReason = reason;
       stopGroup("SIGTERM");
-      killTimer = setTimeout(() => stopGroup("SIGKILL"), KILL_GRACE_MS);
+      killTimer = setTimeout(() => {
+        stopGroup("SIGKILL");
+        // A descendant in its own process group (e.g. a sandbox helper) can
+        // survive the group kill and hold our stdio pipes, which would delay
+        // 'close' indefinitely. Force-settle after a second grace period.
+        forceTimer = setTimeout(() => {
+          child.stdout?.destroy();
+          child.stderr?.destroy();
+          child.stdin?.destroy();
+          settle(() => resolvePromise(outcome()));
+        }, KILL_GRACE_MS);
+      }, KILL_GRACE_MS);
     };
     const onSigint = (): void => beginStop("cancelled");
     const onSigterm = (): void => beginStop("cancelled");
@@ -88,22 +117,14 @@ export function runHeadless(plan: LaunchPlan, timeoutMs: number | null): Promise
       if (stderr.length < MAX_CAPTURE_BYTES) stderr += d.toString("utf8");
       process.stderr.write(d);
     });
-    child.on("error", (e) => {
-      cleanup();
-      reject(e);
-    });
-    child.on("close", (code) => {
-      cleanup();
-      const status: RunResult["status"] =
-        stopReason === "timeout" ? "timeout"
-        : stopReason === "cancelled" ? "cancelled"
-        : code === 0 ? "success" : "failed";
-      resolvePromise({ status, exitCode: code, stdout, stderr });
-    });
+    child.on("exit", (code) => { exitCodeSeen = code; });
+    child.on("error", (e) => settle(() => reject(e)));
+    child.on("close", () => settle(() => resolvePromise(outcome())));
     const cleanup = (): void => {
       process.removeListener("SIGINT", onSigint);
       process.removeListener("SIGTERM", onSigterm);
       if (killTimer) clearTimeout(killTimer);
+      if (forceTimer) clearTimeout(forceTimer);
       if (timeoutTimer) clearTimeout(timeoutTimer);
     };
 
