@@ -92,6 +92,8 @@ workflows:
     ["bad approve value", WF.replace("approve: true", "approve: yes"), /approve/],
     ["duplicate workflow", WF + "  review-flow:\n    steps:\n      - id: s\n        agent: reviewer\n", /duplicate workflow/],
     ["bad workflow name", WF.replace("review-flow:", "Review_Flow:"), /invalid workflow name/],
+    ["template references a step not in needs", WF.replace('input: "{{steps.first-pass.output}}"', 'input: "{{steps.summary.output}}"'), /does not depend on/],
+    ["template references an unknown step", WF.replace('input: "{{steps.first-pass.output}}"', 'input: "{{steps.ghost.output}}"'), /unknown step/],
   ];
   for (const [label, text, re] of bad) {
     test(label, () => {

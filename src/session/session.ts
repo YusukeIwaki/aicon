@@ -35,6 +35,12 @@ export interface ExecuteOptions {
   /** Session id chosen by the caller (Team server); generated when absent. */
   sessionId?: string;
   /**
+   * Capture the final text/error into this object instead of printing it
+   * (Team child sessions and workflow steps run inside another process
+   * whose stdout belongs to a protocol or a parent report).
+   */
+  capture?: { text: string; error?: string };
+  /**
    * Set when this session runs as a Team child (ADR-0008): trust comes from
    * the approved root composition, output is captured into `result` instead
    * of printed, and budget/deadline files are shared with the whole tree.
@@ -213,15 +219,17 @@ export async function executeAgent(agent: ResolvedAgent, opts: ExecuteOptions): 
       else if (status === "cancelled") exitCode = ExitCode.Sigint;
       else exitCode = ExitCode.Runtime;
 
-      // Team child sessions capture their result for the MCP tool result
-      // instead of printing (their stdout is the MCP protocol channel).
-      if (opts.team) {
+      // Captured sessions (Team children, workflow steps) hand their result
+      // to the caller instead of printing: their stdout belongs to the MCP
+      // protocol channel or to the workflow report.
+      const capture = opts.capture ?? opts.team?.result;
+      if (capture) {
         if (status === "success") {
-          opts.team.result.text = redact(parsed.text, secrets);
+          capture.text = redact(parsed.text, secrets);
         } else {
-          opts.team.result.error = parsed.error
+          capture.error = parsed.error
             ? redact(parsed.error, secrets)
-            : `child session ${status} (runtime exit ${runtimeExitCode})`;
+            : `session ${status} (runtime exit ${runtimeExitCode})`;
         }
       } else if (opts.output === "jsonl") {
         if (rootTeamEventsFile) drainTeamEvents(sink, rootTeamEventsFile);
@@ -237,7 +245,7 @@ export async function executeAgent(agent: ResolvedAgent, opts: ExecuteOptions): 
         // stdout is for results only: on failure there is no result to print.
         process.stdout.write(redact(parsed.text, secrets) + "\n");
       }
-      if (status === "failed" && !opts.team) {
+      if (status === "failed" && !opts.team && !opts.capture) {
         process.stderr.write(parsed.error
           ? `aicon: runtime failed (exit ${runtimeExitCode}): ${redact(parsed.error, secrets)}\n`
           : `aicon: runtime exited with code ${runtimeExitCode}\n`);

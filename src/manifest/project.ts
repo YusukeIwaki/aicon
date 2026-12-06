@@ -223,6 +223,8 @@ export function parseProjectManifest(text: string, dir: string): ProjectManifest
   return { version: 1, agents, workflows, dir };
 }
 
+const TEMPLATE_REF_RE = /\{\{steps\.([a-z0-9][a-z0-9-]*)\.output\}\}/g;
+
 /** Cross-reference and acyclicity checks that need the whole manifest. */
 function validateWorkflow(wf: WorkflowDef, agentAliases: Set<string>): void {
   const byId = new Map(wf.steps.map((s) => [s.id, s]));
@@ -248,6 +250,41 @@ function validateWorkflow(wf: WorkflowDef, agentAliases: Set<string>): void {
     state.set(step.id, "done");
   };
   for (const step of wf.steps) visit(step);
+
+  // Template references must point at steps this step (transitively) needs,
+  // so the referenced output always exists by the time the step runs.
+  const ancestorsOf = (step: WorkflowStep): Set<string> => {
+    const out = new Set<string>();
+    const walk = (s: WorkflowStep): void => {
+      for (const need of s.needs) {
+        if (out.has(need)) continue;
+        out.add(need);
+        walk(byId.get(need)!);
+      }
+    };
+    walk(step);
+    return out;
+  };
+  for (const step of wf.steps) {
+    const ancestors = ancestorsOf(step);
+    for (const text of [step.prompt, step.input]) {
+      if (!text) continue;
+      for (const match of text.matchAll(TEMPLATE_REF_RE)) {
+        const ref = match[1]!;
+        if (!byId.has(ref)) {
+          throw err(step.line, `workflow "${wf.name}" step "${step.id}" references unknown step: ${ref}`);
+        }
+        if (!ancestors.has(ref)) {
+          throw err(step.line, `workflow "${wf.name}" step "${step.id}" does not depend on step "${ref}" it references`);
+        }
+      }
+    }
+  }
+}
+
+/** Replace {{steps.<id>.output}} references with completed step outputs. */
+export function renderWorkflowTemplate(text: string, outputs: Map<string, string>): string {
+  return text.replace(TEMPLATE_REF_RE, (_m, id: string) => outputs.get(id) ?? "");
 }
 
 export function loadProjectManifest(dir: string): ProjectManifest {

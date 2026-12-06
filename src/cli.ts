@@ -14,6 +14,7 @@ import { museMcpWorkspaceWarning } from "./runtime/muse.ts";
 import { probeVersion } from "./runtime/process.ts";
 import { executeAgent } from "./session/session.ts";
 import { serveTeamMcp } from "./team/mcp-server.ts";
+import { resumeWorkflow, runWorkflow, type WorkflowRunOptions } from "./workflow/workflow.ts";
 import { checkRequires, requireHints } from "./requirements.ts";
 import { buildChildEnv } from "./trust/env.ts";
 import { approve, isTrusted, revoke } from "./trust/trust.ts";
@@ -37,6 +38,10 @@ Usage:
   aicon trust approve NAME [--yes]        Approve the exact resolved configuration
   aicon trust revoke NAME                 Revoke approval
   aicon doctor [NAME]                     Diagnose tools and (optionally) an agent's requirements
+  aicon workflow run NAME [--output text|jsonl] [--timeout SEC] [--yes]
+                                          Run a workflow declared in aicon.yml
+  aicon workflow resume RUN_ID [--output text|jsonl] [--timeout SEC] [--yes]
+                                          Resume a paused or failed workflow run
   aicon sessions list                     List past session metadata
   aicon sessions show ID                  Show one session's metadata
   aicon --help | --version
@@ -443,6 +448,32 @@ function cmdSessions(p: ParsedArgs): number {
   throw usageError("usage: aicon sessions list | aicon sessions show ID");
 }
 
+async function cmdWorkflow(p: ParsedArgs, cwd: string): Promise<number> {
+  const [action, name] = p.positionals;
+  if ((action !== "run" && action !== "resume") || !name) {
+    throw usageError("usage: aicon workflow run NAME [--output text|jsonl] [--timeout SEC] [--yes] | aicon workflow resume RUN_ID [--yes]");
+  }
+  const outputRaw = flagStr(p, "output") ?? "text";
+  if (outputRaw !== "text" && outputRaw !== "jsonl") {
+    throw usageError(`--output must be text or jsonl, got: ${outputRaw}`);
+  }
+  const timeoutSec = flagStr(p, "timeout");
+  const timeoutMs = timeoutSec === undefined ? null : Number(timeoutSec) * 1000;
+  if (timeoutMs !== null && (!Number.isFinite(timeoutMs) || timeoutMs <= 0)) {
+    throw usageError("--timeout must be a positive number of seconds");
+  }
+  const opts: WorkflowRunOptions = {
+    output: outputRaw as OutputMode,
+    timeoutMs,
+    yes: p.flags.has("yes"),
+    confirm: (question) => confirm(question, false),
+    isTty: Boolean(process.stdin.isTTY && process.stdout.isTTY),
+  };
+  return action === "run"
+    ? runWorkflow(cwd, name, opts)
+    : resumeWorkflow(name, cwd, opts);
+}
+
 async function dispatch(argv: string[]): Promise<number> {
   const cwd = process.cwd();
   const [command, ...rest] = argv;
@@ -462,6 +493,7 @@ async function dispatch(argv: string[]): Promise<number> {
     case "update": return cmdUpdate(parseArgs(rest, new Set()), cwd);
     case "trust": return cmdTrust(parseArgs(rest, new Set()), cwd);
     case "doctor": return cmdDoctor(parseArgs(rest, new Set()), cwd);
+    case "workflow": return cmdWorkflow(parseArgs(rest, new Set(["output", "timeout"])), cwd);
     case "sessions": return cmdSessions(parseArgs(rest, new Set()));
     // Internal: Team MCP server for one parent session (ADR-0008). Spawned
     // by runtime CLIs via the injected MCP config, not run by hand.

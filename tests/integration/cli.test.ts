@@ -455,6 +455,94 @@ describe("Team: resolution, lock, trust and execution (#27-#30)", () => {
     expect(r.stderr).toContain("depth");
   });
 
+  test("workflow runs steps in topo order, pauses at approval, and resumes (#34-#36)", () => {
+    const proj = join(work, "wf-proj");
+    mkdirSync(join(proj, "agents"), { recursive: true });
+    cpSync(join(AGENTS, "simple-reviewer"), join(proj, "agents", "rev"), { recursive: true });
+    cpSync(join(AGENTS, "claude-reviewer"), join(proj, "agents", "chk"), { recursive: true });
+    writeFileSync(join(proj, "aicon.yml"), `version: 1
+agents:
+  rev:
+    from: ./agents/rev
+  chk:
+    from: ./agents/chk
+workflows:
+  flow:
+    steps:
+      - id: first
+        agent: rev
+        prompt: "first pass"
+      - id: second
+        agent: chk
+        needs: [first]
+        input: "{{steps.first.output}}"
+        approve: true
+`);
+    expect(run(["install"], { cwd: proj }).code).toBe(0);
+    expect(run(["trust", "approve", "rev", "--yes"], { cwd: proj }).code).toBe(0);
+    expect(run(["trust", "approve", "chk", "--yes"], { cwd: proj }).code).toBe(0);
+
+    // Non-TTY run: first step completes, approval gate pauses the run.
+    const paused = run(["workflow", "run", "flow", "--output", "jsonl"], { cwd: proj });
+    expect(paused.code).toBe(0);
+    const events1 = paused.stdout.trim().split("\n").map((l) => JSON.parse(l) as { type: string; session_id: string });
+    expect(events1.map((e) => e.type)).toEqual([
+      "workflow.started", "workflow.step.started", "workflow.step.completed", "workflow.paused",
+    ]);
+    const runId = events1[0]!.session_id;
+    const stateOf = () => JSON.parse(readFileSync(join(home, "workflows", runId, "state.json"), "utf8")) as {
+      status: string; steps: Record<string, { status: string; output?: string }>;
+    };
+    expect(stateOf().status).toBe("paused");
+    expect(stateOf().steps["first"]).toMatchObject({ status: "completed" });
+    expect(stateOf().steps["first"]!.output).toContain("fake-agent-result");
+    expect(stateOf().steps["second"]!.status).toBe("awaiting-approval");
+
+    // Resume with approval: the run completes without redoing the first step.
+    const resumed = run(["workflow", "resume", runId, "--yes"], { cwd: proj });
+    expect(resumed.code).toBe(0);
+    expect(resumed.stdout).toContain("completed");
+    expect(stateOf().status).toBe("completed");
+    expect(stateOf().steps["second"]).toMatchObject({ status: "completed" });
+    expect(() => run(["workflow", "resume", runId, "--yes"], { cwd: proj })).not.toThrow();
+    expect(run(["workflow", "resume", runId, "--yes"], { cwd: proj }).code).toBe(2);
+  });
+
+  test("a failed step stops the workflow and can be retried by resume", () => {
+    const proj = join(work, "wf-fail-proj");
+    mkdirSync(join(proj, "agents"), { recursive: true });
+    cpSync(join(AGENTS, "simple-reviewer"), join(proj, "agents", "rev"), { recursive: true });
+    writeFileSync(join(proj, "aicon.yml"), `version: 1
+agents:
+  rev:
+    from: ./agents/rev
+workflows:
+  flow:
+    steps:
+      - id: only
+        agent: rev
+`);
+    expect(run(["install"], { cwd: proj }).code).toBe(0);
+    expect(run(["trust", "approve", "rev", "--yes"], { cwd: proj }).code).toBe(0);
+
+    const failed = run(["workflow", "run", "flow"], { cwd: proj, env: { FAKE_EXIT: "1" } });
+    expect(failed.code).toBe(6);
+    const runId = /\(w-[a-z0-9-]+\)|w-[a-z0-9]+-[a-z0-9]+/.exec(failed.stdout)?.[0].replace(/[()]/g, "");
+    expect(runId).toBeTruthy();
+    const state = JSON.parse(readFileSync(join(home, "workflows", runId!, "state.json"), "utf8")) as {
+      status: string; steps: Record<string, { status: string }>;
+    };
+    expect(state.status).toBe("failed");
+    expect(state.steps["only"]!.status).toBe("failed");
+
+    const retried = run(["workflow", "resume", runId!], { cwd: proj });
+    expect(retried.code).toBe(0);
+    const after = JSON.parse(readFileSync(join(home, "workflows", runId!, "state.json"), "utf8")) as {
+      status: string;
+    };
+    expect(after.status).toBe("completed");
+  });
+
   test("project install locks children and --locked deep-compares them", () => {
     const proj = join(work, "team-proj");
     mkdirSync(join(proj, "agents"), { recursive: true });
