@@ -172,7 +172,9 @@ Muse は作業ディレクトリが muse 側で信頼済みの場合のみ MCP �
 実行前チェックが警告を出す）。Claude Code は非対話ではツール実行の
 権限が別途必要なため、宣言され trust 承認済みのサーバに限って aicon が
 実行許可を渡す（[ADR-0007](docs/adr/0007-claude-mcp-tool-permission.md)）。
-残る未検証は品質 rubric 評価（人間確認）のみ。
+品質 rubric 評価（合成 fixture、tests/fixtures/rubric/）も実施済み。
+認証必須の HTTPS MCP は、ランタイム側でログイン済みのサーバを
+`MCP <name> existing` で参照する形で認証済み呼び出しを確認した（#32）。
 
 ## 開発
 
