@@ -50,6 +50,7 @@ Environment:
   AICON_HOME        State directory (default: ~/.aicon)
   AICON_CODEX_BIN   Override the codex executable (used by tests)
   AICON_CLAUDE_BIN  Override the claude executable (used by tests)
+  AICON_MUSE_BIN    Override the muse executable (used by tests)
 `;
 
 interface ParsedArgs {
@@ -383,6 +384,7 @@ function cmdDoctor(p: ParsedArgs, cwd: string): number {
     ["git", probeVersion("git") ?? "NOT FOUND"],
     ["codex", probeVersion(process.env["AICON_CODEX_BIN"] ?? "codex") ?? "not found"],
     ["claude", probeVersion(process.env["AICON_CLAUDE_BIN"] ?? "claude") ?? "not found"],
+    ["muse", probeVersion(process.env["AICON_MUSE_BIN"] ?? "muse") ?? "not found"],
   ];
   for (const [k, v] of rows) process.stdout.write(`${k}: ${v}\n`);
   const name = p.positionals[0];

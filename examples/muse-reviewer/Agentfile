@@ -1,0 +1,6 @@
+# Document reviewer running on Muse (example).
+VERSION 1
+FROM muse:default
+NAME muse-reviewer
+DESCRIPTION 企画書・設計書のセルフレビュー（Muse）
+PROMPT ./instructions.md

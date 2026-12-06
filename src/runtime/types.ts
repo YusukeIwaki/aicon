@@ -46,6 +46,8 @@ export interface RunResult {
 export interface RuntimeAdapter {
   readonly engine: string;
   probe(): Promise<Capabilities>;
+  /** Optional pre-launch model check (reject unknown ids; no silent fallback). */
+  checkModel?(model: string): Promise<void>;
   prepareInteractive(spec: SessionSpec): Promise<LaunchPlan>;
   prepareHeadless(spec: SessionSpec): Promise<LaunchPlan>;
   /**

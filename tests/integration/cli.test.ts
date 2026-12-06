@@ -21,6 +21,7 @@ function run(args: string[], opts: { cwd?: string; env?: Record<string, string>;
     AICON_HOME: opts.home ?? home,
     AICON_CODEX_BIN: FAKE,
     AICON_CLAUDE_BIN: FAKE,
+    AICON_MUSE_BIN: FAKE,
     FAKE_RECORD: record,
     FAKE_EXIT: "0",
     FAKE_SLEEP_MS: "0",
@@ -171,6 +172,45 @@ describe("runtime structured errors (e.g. Claude spend limit)", () => {
     const failed = events.filter((e) => e.type === "session.failed");
     expect(failed).toHaveLength(1);
     expect(failed[0]?.error).toContain("spend limit");
+  });
+});
+
+describe("muse engine (exec, quota failure, unknown model)", () => {
+  test("validate + exec return the terminal text via --prompt-file", () => {
+    expect(run(["validate", join(AGENTS, "muse-reviewer")]).code).toBe(0);
+    expect(run(["pull", join(AGENTS, "muse-reviewer"), "--as", "mrev"]).code).toBe(0);
+    expect(run(["trust", "approve", "mrev", "--yes"]).code).toBe(0);
+    const r = run(["exec", "mrev", "--", "review this"]);
+    expect(r.code).toBe(0);
+    expect(r.stdout).toContain("fake-agent-result");
+    const rec = JSON.parse(readFileSync(record, "utf8").trim().split("\n").pop()!) as { argv: string[] };
+    expect(rec.argv).toContain("--prompt-file");
+    expect(rec.argv).toContain("--workspace");
+  });
+
+  test("quota failure (run.terminal.failed) exits 6 with the reason on stderr only", () => {
+    const r = run(["exec", "mrev"], { env: { FAKE_IS_ERROR: "1", FAKE_EXIT: "1" } });
+    expect(r.code).toBe(6);
+    expect(r.stdout).not.toContain("usage limit");
+    expect(r.stderr).toContain("usage limit");
+  });
+
+  test("jsonl: quota failure rides session.failed, not agent.message", () => {
+    const r = run(["exec", "mrev", "--output", "jsonl"], { env: { FAKE_IS_ERROR: "1", FAKE_EXIT: "1" } });
+    expect(r.code).toBe(6);
+    const events = r.stdout.trim().split("\n").map((l) => JSON.parse(l) as { type: string; error?: string });
+    expect(events.filter((e) => e.type === "agent.message")).toHaveLength(0);
+    expect(events.filter((e) => e.type === "session.failed")[0]?.error).toContain("usage limit");
+  });
+
+  test("R04 unknown muse model is rejected before launch (no silent fallback)", () => {
+    expect(run(["pull", join(AGENTS, "muse-bad-model"), "--as", "mbad"]).code).toBe(0);
+    expect(run(["trust", "approve", "mbad", "--yes"]).code).toBe(0);
+    const r = run(["exec", "mbad", "--output", "jsonl"]);
+    expect(r.code).toBe(6);
+    expect(r.stderr).toContain("definitely-not-a-model");
+    const first = JSON.parse(r.stdout.trim().split("\n")[0]!) as { type: string };
+    expect(first.type).toBe("request.failed");
   });
 });
 

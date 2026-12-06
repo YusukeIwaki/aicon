@@ -7,6 +7,7 @@ import type { ResolvedAgent } from "../package/store.ts";
 import { aiconHome } from "../package/store.ts";
 import { ClaudeAdapter } from "../runtime/claude.ts";
 import { CodexAdapter } from "../runtime/codex.ts";
+import { MuseAdapter } from "../runtime/muse.ts";
 import { runHeadless, runInteractive } from "../runtime/process.ts";
 import type { RuntimeAdapter, SessionSpec } from "../runtime/types.ts";
 import { assertRequires } from "../setup/require.ts";
@@ -17,6 +18,7 @@ import { isTrusted } from "../trust/trust.ts";
 export function adapterFor(engine: string): RuntimeAdapter {
   if (engine === "codex") return new CodexAdapter();
   if (engine === "claude") return new ClaudeAdapter();
+  if (engine === "muse") return new MuseAdapter();
   throw new AiconError(`unsupported runtime engine: ${engine}`, ExitCode.Runtime);
 }
 
@@ -58,6 +60,7 @@ export async function preflight(agent: ResolvedAgent): Promise<RuntimeAdapter> {
       ExitCode.Runtime,
     );
   }
+  await adapter.checkModel?.(agent.manifest.model);
   if (!isTrusted(agent)) {
     throw new AiconError(
       `agent "${agent.alias}" is not trusted; review it with "aicon inspect ${agent.alias}" and approve with "aicon trust approve ${agent.alias}"`,

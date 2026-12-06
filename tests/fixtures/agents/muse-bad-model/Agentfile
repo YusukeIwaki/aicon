@@ -1,0 +1,5 @@
+VERSION 1
+FROM muse:definitely-not-a-model
+NAME muse-bad-model
+DESCRIPTION Unknown model must be rejected before launch (no silent fallback)
+PROMPT ./instructions.md

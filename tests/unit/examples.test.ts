@@ -5,7 +5,7 @@ import { validatePackage } from "../../src/manifest/validate.ts";
 const EXAMPLES = resolve(import.meta.dir, "../../examples");
 
 describe("bundled examples validate", () => {
-  for (const name of ["rails-reviewer", "proposal-reviewer", "attendance-checker"]) {
+  for (const name of ["rails-reviewer", "proposal-reviewer", "attendance-checker", "muse-reviewer"]) {
     test(name, () => {
       const { manifest } = validatePackage(join(EXAMPLES, name));
       expect(manifest.name).toBe(name);

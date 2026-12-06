@@ -4,11 +4,11 @@
 ローカルファーストの CLI です。aicon 自体は状態を持たず、「どのランタイムの
 上で、何を使って、どういう手続きで進めるか」を Dockerfile のように
 宣言的にまとめる仕組みを提供します。推論やツール利用のループ自体は既存の
-CLI エージェント（Codex / Claude Code）に委ねます。
+CLI エージェント（Codex / Claude Code / Muse）に委ねます。
 
 - 対応 OS: macOS / Linux（Phase 1）
 - 必要なもの: Bun >= 1.2.0（npm版利用時）、git、実行に使う CLI
-  （`codex` または `claude`、既存ログインを再利用）
+  （`codex` / `claude` / `muse` のいずれか、既存ログインを再利用）
 
 ## インストール
 
@@ -31,7 +31,7 @@ bun src/cli.ts --help
 
 ```dockerfile
 VERSION 1
-FROM codex:default          # codex:<model> | claude:<model>。default は CLI の既定値
+FROM codex:default          # codex:<model> | claude:<model> | muse:<model>。default は CLI の既定値
 NAME attendance-checker
 DESCRIPTION 工数管理システムの作業記録と勤怠記録の整合性チェック
 REQUIRE git
@@ -141,14 +141,15 @@ hint: internal tool for accessing my org: https://github.com/myorg/mycli
 
 ## ランタイム対応表（Phase 1 実装範囲）
 
-| 能力 | Codex (0.172.0) | Claude Code (2.1.334) |
-|---|---|---|
-| 対話 | `codex [PROMPT]`、stdio継承 | `claude [prompt]`、stdio継承 |
-| 非対話 | `codex exec --json` を正規化 | `claude -p --output-format json` を正規化 |
-| 指示 | 結合プロンプト | `--append-system-prompt` + 入力は位置引数 |
-| モデル | `-m` | `--model` |
-| MCP | `-c mcp_servers.*` 上書き | `--mcp-config`（セッション一時領域） |
-| Skills | 一時領域配置 + プロンプト明示 | `.claude/skills` 配置 + `--add-dir` + プロンプト明示 |
+| 能力 | Codex (0.172.0) | Claude Code (2.1.337) | Muse (1.4.25) |
+|---|---|---|---|
+| 対話 | `codex [PROMPT]`、stdio継承 | `claude [prompt]`、stdio継承 | `muse [PROMPT]`、stdio継承 |
+| 非対話 | `codex exec --json` を正規化 | `claude -p --output-format json` を正規化 | `muse exec --json` の `run.terminal.*` を正規化 |
+| 指示 | 結合プロンプト | `--append-system-prompt` + 入力は位置引数 | `--prompt-file`（結合プロンプト） |
+| モデル | `-m` | `--model` | `--model`（起動前に `--list-models` で検証） |
+| MCP | `-c mcp_servers.*` 上書き | `--mcp-config`（セッション一時領域） | `-c mcpServers.<name>.*`（実行時のみ） |
+| Skills | 一時領域配置 + プロンプト明示 | `.claude/skills` 配置 + `--add-dir` + プロンプト明示 | 一時領域配置 + プロンプト明示 |
+| 上限エラー | `turn.failed`（終了1）。再試行可能な `error` 行は失敗にしない | `is_error:true`（終了1）をエラーとして分離 | `run.terminal.failed` の `reason`（終了1）。型付き quota は ADR-0005 |
 
 Skills の自動発見や実 MCP での疎通は、実 CLI のテスト端末で継続検証します
 （[docs/adr/0004-runtime-adapters-and-process.md](docs/adr/0004-runtime-adapters-and-process.md)）。

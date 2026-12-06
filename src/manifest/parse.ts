@@ -113,8 +113,8 @@ export function parseAgentfile(text: string): AgentManifest {
         const colon = rest.indexOf(":");
         const eng = colon === -1 ? rest : rest.slice(0, colon);
         const mod = colon === -1 ? "default" : rest.slice(colon + 1);
-        if (eng !== "codex" && eng !== "claude") {
-          throw err(line, `FROM engine must be "codex" or "claude", got: ${eng || "(empty)"}`);
+        if (eng !== "codex" && eng !== "claude" && eng !== "muse") {
+          throw err(line, `FROM engine must be "codex", "claude" or "muse", got: ${eng || "(empty)"}`);
         }
         if (mod.length === 0 || /\s/.test(rest)) throw err(line, `invalid FROM: ${rest}`);
         engine = eng;

@@ -1,4 +1,4 @@
-export type RuntimeEngine = "codex" | "claude";
+export type RuntimeEngine = "codex" | "claude" | "muse";
 
 export interface RequireSpec {
   command: string;

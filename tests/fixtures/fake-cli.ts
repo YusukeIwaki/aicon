@@ -15,6 +15,10 @@ if (argv.includes("--version")) {
   process.stdout.write("fake-cli 1.0.0\n");
   process.exit(0);
 }
+if (argv.includes("--list-models")) {
+  process.stdout.write("fake-model\nmuse-wonder-full-1.0\nmuse-spark-1.3\n");
+  process.exit(0);
+}
 
 const record = process.env["FAKE_RECORD"];
 if (record) {
@@ -40,7 +44,20 @@ let result = "fake-agent-result";
 const leakVar = process.env["FAKE_LEAK_VAR"];
 if (leakVar && process.env[leakVar]) result += ` leaked=${process.env[leakVar]}`;
 
-if (argv.includes("--json")) {
+if (argv.includes("--prompt-file")) {
+  // Muse-style MSP JSONL records (muse exec --json).
+  const rec = (payloadType: string, payload: unknown) =>
+    process.stdout.write(JSON.stringify({ schema_version: 1, payload_type: payloadType, payload }) + "\n");
+  if (process.env["FAKE_IS_ERROR"] === "1") {
+    rec("run.terminal.failed", {
+      kind: "run_terminal", terminal: "failed", text: "",
+      reason: "usage limit reached for this tier; resets at 2026-12-07T07:00:00Z (fake)",
+    });
+  } else {
+    rec("run.output.delta", { kind: "run_output_delta", text: result });
+    rec("run.terminal.completed", { kind: "run_terminal", terminal: "completed", text: result, reason: null });
+  }
+} else if (argv.includes("--json")) {
   // Codex-style JSONL event stream.
   process.stdout.write(JSON.stringify({ type: "thread.started", thread_id: "fake" }) + "\n");
   process.stdout.write(JSON.stringify({ type: "turn.started" }) + "\n");
