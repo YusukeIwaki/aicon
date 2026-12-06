@@ -127,7 +127,9 @@ hint: internal tool for accessing my org: https://github.com/myorg/mycli
 - `pull` / `install` は取得と検証のみです。コードが走るのは承認後の
   実行時だけです（aicon に setup 手順はありません）。
 - 指定した CLI の承認・サンドボックスは無効化しません
-  （危険系フラグを自動指定しません）。
+  （危険系フラグを自動指定しません）。例外として Claude の非対話実行では、
+  trust 承認済みの宣言済み MCP サーバのツールだけを実行許可します
+  （[ADR-0007](docs/adr/0007-claude-mcp-tool-permission.md)）。
 - 子プロセスの環境変数は許可リスト + 宣言された `ENV`/`SECRET` のみ。
   秘密の値はマニフェスト・argv・ロック・イベント・履歴に出ません
   （既知の値は出力時にマスクします）。
@@ -155,9 +157,9 @@ hint: internal tool for accessing my org: https://github.com/myorg/mycli
 （[docs/adr/0004-runtime-adapters-and-process.md](docs/adr/0004-runtime-adapters-and-process.md)）。
 実 stdio MCP のツール呼び出しは Codex ではそのまま動作する。Muse は
 作業ディレクトリが muse 側で信頼済みの場合のみ MCP を読み込む（信頼は
-aicon ではなく muse の設定に従う）。Claude Code はサーバ起動と
-ツール一覧の取得までは行うが、非対話ではツール実行の権限が別途必要なため、
-利用者側で事前に許可していないツールは呼び出しに到達しない（この端末で確認）。
+aicon ではなく muse の設定に従う）。Claude Code は非対話ではツール実行の
+権限が別途必要なため、宣言され trust 承認済みのサーバに限って aicon が
+実行許可を渡す（[ADR-0007](docs/adr/0007-claude-mcp-tool-permission.md)）。
 HTTPS MCP と品質 rubric 評価は未検証。
 
 ## 開発

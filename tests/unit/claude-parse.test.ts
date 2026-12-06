@@ -1,7 +1,27 @@
 import { describe, expect, test } from "bun:test";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { ClaudeAdapter } from "../../src/runtime/claude.ts";
+import type { SessionSpec } from "../../src/runtime/types.ts";
 
 const adapter = new ClaudeAdapter();
+
+function spec(mcp: SessionSpec["mcp"]): SessionSpec {
+  return {
+    id: "test-session",
+    cwd: "/tmp",
+    model: "default",
+    prompt: "combined prompt",
+    instructions: "package instructions",
+    userInput: "user input",
+    skillDirs: [],
+    mcp,
+    env: {},
+    tempDir: mkdtempSync(join(tmpdir(), "aicon-claude-test-")),
+    timeoutMs: null,
+  };
+}
 
 describe("ClaudeAdapter.parseHeadlessOutput", () => {
   test("normal result JSON", () => {
@@ -29,5 +49,31 @@ describe("ClaudeAdapter.parseHeadlessOutput", () => {
       text: "plain result",
       messages: ["plain result"],
     });
+  });
+});
+
+describe("ClaudeAdapter MCP tool permission (declared servers, #25)", () => {
+  const declared: SessionSpec["mcp"] = [
+    { name: "probe", transport: "stdio", argv: ["python3", "server.py"], line: 1 },
+    { name: "docs", transport: "http", url: "https://example.com/mcp", line: 2 },
+  ];
+
+  test("headless allows exactly the declared MCP servers and nothing broader", async () => {
+    const plan = await adapter.prepareHeadless(spec(declared));
+    expect(plan.argv).toContain("--allowedTools=mcp__probe,mcp__docs");
+    expect(plan.argv).toContain("--mcp-config");
+    expect(plan.argv.some((a) => a.includes("dangerously"))).toBe(false);
+    expect(plan.argv.filter((a) => a.startsWith("--allowedTools"))).toHaveLength(1);
+  });
+
+  test("interactive keeps Claude's per-call prompts (no auto-allow)", async () => {
+    const plan = await adapter.prepareInteractive(spec(declared));
+    expect(plan.argv.some((a) => a.startsWith("--allowedTools"))).toBe(false);
+    expect(plan.argv).toContain("--mcp-config");
+  });
+
+  test("headless without MCP passes no allowedTools", async () => {
+    const plan = await adapter.prepareHeadless(spec([]));
+    expect(plan.argv.some((a) => a.startsWith("--allowedTools"))).toBe(false);
   });
 });

@@ -10,9 +10,13 @@ import { probeVersion } from "./process.ts";
  * - Headless: `claude -p --output-format json`; plain stdout is accepted as
  *   a fallback (used by the fake CLI in tests).
  * - MCP servers are passed via a session-scoped `--mcp-config` file.
+ * - Headless only: tools of the MCP servers declared in the (trust-approved)
+ *   Agentfile are allowed via `--allowedTools mcp__<name>[,...]`; without it
+ *   `claude -p` can list the tools but never call them. Interactive runs keep
+ *   Claude's per-call permission prompts. This is scoped to declared servers
+ *   only — permission-bypass flags are never added.
  * - Skills are materialized under `<tempDir>/.claude/skills` and the temp
  *   dir is added with `--add-dir`; paths are also named in the prompt.
- * - Permission-bypass flags are never added.
  */
 export class ClaudeAdapter implements RuntimeAdapter {
   readonly engine = "claude";
@@ -61,6 +65,13 @@ export class ClaudeAdapter implements RuntimeAdapter {
 
   async prepareHeadless(spec: SessionSpec): Promise<LaunchPlan> {
     const argv = ["-p", "--output-format", "json", ...this.commonArgs(spec)];
+    if (spec.mcp.length > 0) {
+      // Trust approval already covered these exact server definitions; allow
+      // their tools (and nothing else) so headless calls can actually happen.
+      // `--flag=value` form: the bare flag is variadic and would swallow the
+      // following prompt argument.
+      argv.push(`--allowedTools=${spec.mcp.map((m) => `mcp__${m.name}`).join(",")}`);
+    }
     if (spec.instructions) argv.push("--append-system-prompt", spec.instructions);
     let stdinText: string | undefined;
     const body = spec.userInput || "";
