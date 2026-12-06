@@ -26,6 +26,7 @@ function run(args: string[], opts: { cwd?: string; env?: Record<string, string>;
     FAKE_SLEEP_MS: "0",
     FAKE_LEAK_VAR: "__none__",
     FAKE_ORPHAN_MS: "0",
+    FAKE_IS_ERROR: "0",
     TEST_SECRET: "topsecret-value",
     ...(opts.env ?? {}),
   };
@@ -129,6 +130,33 @@ describe("pull -> trust -> exec lifecycle (S01, R03, R06)", () => {
     expect(r.code).toBe(0);
     expect(r.stdout).toContain("agent=rev");
     expect(r.stdout).not.toContain("topsecret-value");
+  });
+});
+
+describe("runtime structured errors (e.g. Claude spend limit)", () => {
+  test("is_error is not printed as a result; reason goes to stderr with exit 6", () => {
+    expect(run(["pull", join(AGENTS, "claude-reviewer"), "--as", "crev"]).code).toBe(0);
+    expect(run(["trust", "approve", "crev", "--yes"]).code).toBe(0);
+    const r = run(["exec", "crev"], { env: { FAKE_IS_ERROR: "1", FAKE_EXIT: "1" } });
+    expect(r.code).toBe(6);
+    expect(r.stdout).not.toContain("spend limit");
+    expect(r.stderr).toContain("spend limit");
+  });
+
+  test("is_error wins even when the runtime exits 0", () => {
+    const r = run(["exec", "crev"], { env: { FAKE_IS_ERROR: "1", FAKE_EXIT: "0" } });
+    expect(r.code).toBe(6);
+    expect(r.stdout).not.toContain("spend limit");
+  });
+
+  test("jsonl: error rides session.failed, not agent.message", () => {
+    const r = run(["exec", "crev", "--output", "jsonl"], { env: { FAKE_IS_ERROR: "1", FAKE_EXIT: "1" } });
+    expect(r.code).toBe(6);
+    const events = r.stdout.trim().split("\n").map((l) => JSON.parse(l) as { type: string; text?: string; error?: string });
+    expect(events.filter((e) => e.type === "agent.message")).toHaveLength(0);
+    const failed = events.filter((e) => e.type === "session.failed");
+    expect(failed).toHaveLength(1);
+    expect(failed[0]?.error).toContain("spend limit");
   });
 });
 

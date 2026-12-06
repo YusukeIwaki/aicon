@@ -48,6 +48,11 @@ export interface RuntimeAdapter {
   probe(): Promise<Capabilities>;
   prepareInteractive(spec: SessionSpec): Promise<LaunchPlan>;
   prepareHeadless(spec: SessionSpec): Promise<LaunchPlan>;
-  /** Convert raw headless stdout into final text + messages. */
-  parseHeadlessOutput(stdout: string): { text: string; messages: string[] };
+  /**
+   * Convert raw headless stdout into final text + messages.
+   * When the runtime reports a structured error (e.g. Claude's
+   * `is_error: true` on a spend limit), return it as `error` instead of
+   * passing the error wording off as agent output.
+   */
+  parseHeadlessOutput(stdout: string): { text: string; messages: string[]; error?: string };
 }

@@ -6,6 +6,7 @@
 //   FAKE_SLEEP_MS  sleep before answering
 //   FAKE_LEAK_VAR  print the value of the named env var (redaction tests)
 //   FAKE_ORPHAN_MS spawn a detached grandchild holding stdout, then sleep
+//   FAKE_IS_ERROR  emit a structured runtime error (Claude spend-limit shape)
 import { spawn } from "node:child_process";
 import { appendFileSync } from "node:fs";
 
@@ -45,7 +46,16 @@ if (argv.includes("--json")) {
   process.stdout.write(JSON.stringify({ type: "item.completed", item: { type: "agent_message", text: result } }) + "\n");
 } else if (argv.includes("--output-format")) {
   // Claude-style single JSON result.
-  process.stdout.write(JSON.stringify({ type: "result", result, is_error: false }) + "\n");
+  if (process.env["FAKE_IS_ERROR"] === "1") {
+    process.stdout.write(JSON.stringify({
+      type: "result", subtype: "success", is_error: true,
+      api_error_status: 429, api_error_type: "rate_limit_error",
+      api_error: "usage_limit_reached",
+      result: "You've hit your individual spend limit (fake)",
+    }) + "\n");
+  } else {
+    process.stdout.write(JSON.stringify({ type: "result", result, is_error: false }) + "\n");
+  }
 } else {
   process.stdout.write(result + "\n");
 }

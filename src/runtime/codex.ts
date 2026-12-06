@@ -67,9 +67,10 @@ export class CodexAdapter implements RuntimeAdapter {
     return { executable: this.executable, argv, cwd: spec.cwd, env: spec.env, stdinText };
   }
 
-  parseHeadlessOutput(stdout: string): { text: string; messages: string[] } {
+  parseHeadlessOutput(stdout: string): { text: string; messages: string[]; error?: string } {
     const messages: string[] = [];
     const plainLines: string[] = [];
+    let error: string | undefined;
     for (const line of stdout.split("\n")) {
       const t = line.trim();
       if (!t.startsWith("{")) {
@@ -77,7 +78,13 @@ export class CodexAdapter implements RuntimeAdapter {
         continue;
       }
       try {
-        const ev = JSON.parse(t) as { type?: string; item?: { type?: string; text?: string } };
+        const ev = JSON.parse(t) as {
+          type?: string; message?: string;
+          item?: { type?: string; text?: string };
+          error?: { message?: string };
+        };
+        if (ev.type === "error" && typeof ev.message === "string") error = ev.message;
+        if (ev.type === "turn.failed" && typeof ev.error?.message === "string") error = ev.error.message;
         if (ev.item?.type === "agent_message" && typeof ev.item.text === "string") {
           messages.push(ev.item.text);
         }
@@ -87,8 +94,8 @@ export class CodexAdapter implements RuntimeAdapter {
         plainLines.push(line);
       }
     }
-    if (messages.length > 0) return { text: messages[messages.length - 1]!, messages };
+    if (messages.length > 0) return { text: messages[messages.length - 1]!, messages, error };
     const text = plainLines.join("\n").trim();
-    return { text, messages: text ? [text] : [] };
+    return { text, messages: text ? [text] : [], error };
   }
 }

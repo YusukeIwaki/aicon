@@ -153,22 +153,31 @@ export async function executeAgent(agent: ResolvedAgent, opts: ExecuteOptions): 
       runtimeExitCode = outcome.exitCode;
       const parsed = adapter.parseHeadlessOutput(outcome.stdout);
       status = outcome.status;
-      if (outcome.status === "success") exitCode = ExitCode.Ok;
-      else if (outcome.status === "timeout") exitCode = ExitCode.Timeout;
-      else if (outcome.status === "cancelled") exitCode = ExitCode.Sigint;
+      // A structured runtime error (e.g. Claude spend limit) is a failure
+      // even if the process happened to exit 0; its wording is not a result.
+      if (parsed.error && status === "success") status = "failed";
+      if (status === "success") exitCode = ExitCode.Ok;
+      else if (status === "timeout") exitCode = ExitCode.Timeout;
+      else if (status === "cancelled") exitCode = ExitCode.Sigint;
       else exitCode = ExitCode.Runtime;
 
       if (opts.output === "jsonl") {
         for (const m of parsed.messages) sink.emit("agent.message", { text: m });
         sink.emit(
           status === "success" ? "session.completed" : status === "cancelled" ? "session.cancelled" : "session.failed",
-          { status, exit_code: exitCode, runtime_exit_code: runtimeExitCode },
+          {
+            status, exit_code: exitCode, runtime_exit_code: runtimeExitCode,
+            ...(parsed.error ? { error: parsed.error } : {}),
+          },
         );
-      } else if (parsed.text) {
+      } else if (status === "success" && parsed.text) {
+        // stdout is for results only: on failure there is no result to print.
         process.stdout.write(redact(parsed.text, secrets) + "\n");
       }
       if (status === "failed") {
-        process.stderr.write(`aicon: runtime exited with code ${runtimeExitCode}\n`);
+        process.stderr.write(parsed.error
+          ? `aicon: runtime failed (exit ${runtimeExitCode}): ${redact(parsed.error, secrets)}\n`
+          : `aicon: runtime exited with code ${runtimeExitCode}\n`);
       }
     }
 

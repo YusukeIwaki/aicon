@@ -74,10 +74,21 @@ export class ClaudeAdapter implements RuntimeAdapter {
     return { executable: this.executable, argv, cwd: spec.cwd, env: spec.env, stdinText };
   }
 
-  parseHeadlessOutput(stdout: string): { text: string; messages: string[] } {
+  parseHeadlessOutput(stdout: string): { text: string; messages: string[]; error?: string } {
     const trimmed = stdout.trim();
     try {
-      const parsed = JSON.parse(trimmed) as { result?: string; is_error?: boolean };
+      const parsed = JSON.parse(trimmed) as {
+        result?: string; is_error?: boolean;
+        api_error_status?: number; api_error_type?: string; api_error?: string;
+      };
+      if (parsed.is_error) {
+        // e.g. spend limit: subtype stays "success", exit code is 1, and the
+        // human-readable reason rides in `result`. It is an error, not output.
+        const reason = typeof parsed.result === "string" && parsed.result
+          ? parsed.result
+          : `claude reported an error${parsed.api_error ? `: ${parsed.api_error}` : ""}${parsed.api_error_status ? ` (HTTP ${parsed.api_error_status})` : ""}`;
+        return { text: "", messages: [], error: reason };
+      }
       if (typeof parsed.result === "string") {
         return { text: parsed.result, messages: parsed.result ? [parsed.result] : [] };
       }

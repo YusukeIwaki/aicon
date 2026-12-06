@@ -1,0 +1,12 @@
+# Claude-engine reviewer used by integration tests (incl. error handling).
+VERSION 1
+FROM claude:default
+NAME claude-reviewer
+DESCRIPTION Synthetic Claude reviewer for tests
+ENV FAKE_RECORD
+ENV FAKE_EXIT
+ENV FAKE_SLEEP_MS
+ENV FAKE_LEAK_VAR
+ENV FAKE_ORPHAN_MS
+ENV FAKE_IS_ERROR
+PROMPT ./instructions.md
