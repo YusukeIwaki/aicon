@@ -90,7 +90,10 @@
 2. 解決とロック（子の commit/digest 固定、`inspect` のツリー表示）。
    子の解決は深さ上限まで再帰し、`install --locked` は子まで深く比較する。
    実行はステップ5まで明示的に拒否する。— 実施済み（#27）
-3. trust 構成 digest への子取り込み。
+3. trust 構成 digest への子取り込み。子の digest・MCP 定義・ENV/SECRET 名・
+   engine/model・git スキル digest・alias を再帰的に含め、深さ上限超過の
+   木は承認対象にしない。子を持たない Agent の digest は従来と同一に保ち、
+   既存の承認を壊さない。— 実施済み（#28）
 4. MCP サーバ実装と各アダプターへの注入（Claude 許可含む）。
 5. 子実行・予算・イベント・セッション木。
 6. 偽 CLI での統合テスト + 実 CLI スモーク（#19 と同じやり方）。

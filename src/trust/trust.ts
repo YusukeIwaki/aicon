@@ -1,28 +1,56 @@
-import { createHash } from "node:crypto";
+import { createHash, type Hash } from "node:crypto";
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { aiconHome, ensureHome } from "../package/store.ts";
-import type { ResolvedAgent } from "../package/store.ts";
+import { AiconError, ExitCode } from "../errors.ts";
+import type { AgentManifest, LockAgentEntry } from "../manifest/types.ts";
+import { aiconHome, ensureHome, MAX_TEAM_DEPTH } from "../package/store.ts";
+import type { ResolvedAgent, ResolvedChild } from "../package/store.ts";
 
 /**
- * Configuration digest covered by a trust approval (spec section 11):
- * package digest + resolved skills + project instruction content +
- * MCP definitions + declared env/secret names + engine/model.
- * Any change invalidates the approval.
+ * Hash one resolved agent's trust-relevant configuration, then its Team
+ * children recursively (ADR-0008 step 3): approving a parent approves the
+ * exact resolved tree. The depth cap is enforced again here so a hand-made
+ * lock entry can never make an over-deep tree look approved.
  */
-export function configDigest(agent: ResolvedAgent): string {
-  const h = createHash("sha256");
-  h.update(agent.entry.digest + "\n");
-  for (const s of agent.entry.skills) h.update(`skill:${s.source}@${s.digest}\n`);
-  const m = agent.manifest;
-  h.update(`engine:${m.engine}:${m.model}\n`);
-  for (const mcp of m.mcp) {
+function hashResolved(
+  h: Hash,
+  manifest: AgentManifest,
+  entry: LockAgentEntry,
+  children: ResolvedChild[],
+  depth: number,
+): void {
+  if (depth > MAX_TEAM_DEPTH) {
+    throw new AiconError(
+      `AGENT nesting exceeds the maximum depth of ${MAX_TEAM_DEPTH}: ${manifest.name}`,
+      ExitCode.Resolution,
+    );
+  }
+  h.update(entry.digest + "\n");
+  for (const s of entry.skills) h.update(`skill:${s.source}@${s.digest}\n`);
+  h.update(`engine:${manifest.engine}:${manifest.model}\n`);
+  for (const mcp of manifest.mcp) {
     h.update(mcp.transport === "stdio"
       ? `mcp:${mcp.name}:stdio:${JSON.stringify(mcp.argv)}\n`
       : `mcp:${mcp.name}:http:${mcp.url}\n`);
   }
-  for (const name of m.env) h.update(`env:${name}\n`);
-  for (const name of m.secrets) h.update(`secret:${name}\n`);
+  for (const name of manifest.env) h.update(`env:${name}\n`);
+  for (const name of manifest.secrets) h.update(`secret:${name}\n`);
+  for (const child of children) {
+    h.update(`agent:${child.alias}:${child.entry.source}\n`);
+    hashResolved(h, child.manifest, child.entry, child.children, depth + 1);
+  }
+}
+
+/**
+ * Configuration digest covered by a trust approval (spec section 11):
+ * package digest + resolved skills + project instruction content +
+ * MCP definitions + declared env/secret names + engine/model, plus the
+ * same for every resolved Team child, recursively. Any change invalidates
+ * the approval. Childless agents hash exactly as before Team existed.
+ */
+export function configDigest(agent: ResolvedAgent): string {
+  const h = createHash("sha256");
+  hashResolved(h, agent.manifest, agent.entry, agent.children, 0);
   if (agent.projectInstructionPath && existsSync(agent.projectInstructionPath)) {
     h.update("instruction:\n");
     h.update(readFileSync(agent.projectInstructionPath));

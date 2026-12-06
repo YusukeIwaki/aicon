@@ -363,6 +363,21 @@ describe("Team step 2: child resolution, lock and inspect tree (#27)", () => {
     expect(data.agents[1]).toMatchObject({ name: "team-checker", engine: "muse" });
   });
 
+  test("changing a child invalidates the parent approval until re-approved (step 3)", () => {
+    const src = join(work, "team-src");
+    cpSync(join(AGENTS, "team-parent"), src, { recursive: true });
+    expect(run(["pull", src, "--as", "teamx"]).code).toBe(0);
+    expect(run(["trust", "approve", "teamx", "--yes"]).code).toBe(0);
+    const trustedOf = () => (JSON.parse(run(["inspect", "teamx", "--json"]).stdout) as { trusted: boolean }).trusted;
+    expect(trustedOf()).toBe(true);
+
+    writeFileSync(join(src, "children", "checker", "instructions.md"), "Changed checker instructions.\n");
+    expect(run(["update", "teamx", "--yes"]).code).toBe(0);
+    expect(trustedOf()).toBe(false);
+    expect(run(["trust", "approve", "teamx", "--yes"]).code).toBe(0);
+    expect(trustedOf()).toBe(true);
+  });
+
   test("exec refuses Team agents explicitly until the runtime lands (step 5)", () => {
     expect(run(["trust", "approve", "team", "--yes"]).code).toBe(0);
     const teamRecord = join(work, "team-record.jsonl");
