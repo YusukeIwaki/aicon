@@ -68,7 +68,7 @@ export function writeLockFile(dir: string, lock: LockFile): void {
   writeJsonAtomic(join(dir, "aicon.lock.json"), lock);
 }
 
-/** mkdir-based per-key lock; guards concurrent install/setup of one digest. */
+/** mkdir-based per-key lock; guards concurrent cache installs of one digest. */
 export function withFileLock<T>(key: string, fn: () => T): T {
   ensureHome();
   const lockDir = join(aiconHome(), "tmp", `lock-${key.replace(/[^a-zA-Z0-9_-]/g, "_")}`);

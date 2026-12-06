@@ -49,7 +49,7 @@ function writeMeta(meta: SessionMeta): void {
   writeFileSync(join(dir, "meta.json"), JSON.stringify(meta, null, 2) + "\n");
 }
 
-/** Preflight shared by run/exec: trust, setup state, env, REQUIRE, runtime presence. */
+/** Preflight shared by run/exec: runtime presence, model, trust, env, REQUIRE. */
 export async function preflight(agent: ResolvedAgent): Promise<RuntimeAdapter> {
   const adapter = adapterFor(agent.manifest.engine);
   const caps = await adapter.probe();
