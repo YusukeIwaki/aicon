@@ -61,6 +61,14 @@ export function validatePackage(inputPath: string): ValidatedPackage {
   rejectSymlink(agentfile, "Agentfile");
 
   const manifest = parseAgentfile(readUtf8File(agentfile, "Agentfile"));
+  // Team (Phase 2) runtime is not implemented yet; refuse explicitly instead
+  // of silently ignoring the declarations (parser/IR landed first, ADR-0008).
+  if (manifest.agents.length > 0) {
+    throw new AiconError(
+      "AGENT declarations (Team, Phase 2) are not implemented yet",
+      ExitCode.Usage,
+    );
+  }
 
   const promptAbs = resolveInside(dir, manifest.promptPath, "PROMPT");
   if (!existsSync(promptAbs)) {

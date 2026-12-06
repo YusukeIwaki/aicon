@@ -54,7 +54,7 @@ describe("museWorkspaceTrust / museMcpWorkspaceWarning (#26)", () => {
   const trustFile = join(dir, "trust.json");
   const manifest: AgentManifest = {
     version: 1, engine: "muse", model: "default", name: "probe",
-    requires: [], env: [], secrets: [], skills: [],
+    requires: [], env: [], secrets: [], skills: [], agents: [],
     mcp: [{ name: "probe", transport: "stdio", argv: ["fake-mcp"], line: 1 }],
     promptPath: "./instructions.md",
   };

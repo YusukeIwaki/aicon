@@ -25,6 +25,14 @@ export interface SkillRef {
   line: number;
 }
 
+/** A callable child agent declared for Team runs (Phase 2, ADR-0008). */
+export interface AgentRef {
+  alias: string;
+  /** Raw source ref as written: a `github:`/`git:` ref or a local path. */
+  source: string;
+  line: number;
+}
+
 /** Normalized, typed form of an Agentfile (spec section 04). */
 export interface AgentManifest {
   version: 1;
@@ -38,6 +46,7 @@ export interface AgentManifest {
   secrets: string[];
   skills: SkillRef[];
   mcp: McpSpec[];
+  agents: AgentRef[];
   promptPath: string;
 }
 

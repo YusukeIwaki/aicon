@@ -1,5 +1,9 @@
 import { describe, expect, test } from "bun:test";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { parseAgentfile } from "../../src/manifest/parse.ts";
+import { validatePackage } from "../../src/manifest/validate.ts";
 
 const VALID = `VERSION 1
 FROM codex:default
@@ -88,4 +92,41 @@ describe("A02 parseAgentfile: errors carry line numbers", () => {
       expect(() => parseAgentfile(text)).toThrow(/Agentfile:\d+:/);
     });
   }
+});
+
+describe("AGENT declarations (Team, Phase 2 step 1)", () => {
+  const TEAM = VALID.replace(
+    "PROMPT ./instructions.md\n",
+    "AGENT reviewer github:example-org/agents//rails-reviewer@v1.2.0\nAGENT checker ./local/checker\nPROMPT ./instructions.md\n",
+  );
+
+  test("AGENT lines become typed refs in order", () => {
+    const m = parseAgentfile(TEAM);
+    expect(m.agents).toEqual([
+      { alias: "reviewer", source: "github:example-org/agents//rails-reviewer@v1.2.0", line: 13 },
+      { alias: "checker", source: "./local/checker", line: 14 },
+    ]);
+    expect(parseAgentfile(VALID).agents).toEqual([]);
+  });
+
+  test("duplicate alias, bad alias, and wrong arity are line-numbered errors", () => {
+    expect(() => parseAgentfile(TEAM + "AGENT reviewer github:o/r@v1\n")).toThrow(/Agentfile:\d+: duplicate AGENT alias/);
+    expect(() => parseAgentfile(TEAM.replace("AGENT reviewer", "AGENT Bad_Alias"))).toThrow(/Agentfile:\d+:/);
+    expect(() => parseAgentfile(TEAM.replace("AGENT reviewer github:example-org/agents//rails-reviewer@v1.2.0", "AGENT reviewer"))).toThrow(/Agentfile:\d+:/);
+    expect(() => parseAgentfile(TEAM.replace("AGENT checker ./local/checker", "AGENT checker ./a ./b"))).toThrow(/Agentfile:\d+:/);
+  });
+
+  test('MCP name "aicon" is reserved only when AGENT is declared', () => {
+    const clash = TEAM.replace('MCP playwright stdio ["npx", "-y", "@playwright/mcp@0.0.1"]', 'MCP aicon stdio ["x"]');
+    expect(() => parseAgentfile(clash)).toThrow(/reserved/);
+    const noTeam = VALID.replace('MCP playwright stdio ["npx", "-y", "@playwright/mcp@0.0.1"]', 'MCP aicon stdio ["x"]');
+    expect(parseAgentfile(noTeam).mcp[0]?.name).toBe("aicon");
+  });
+
+  test("validatePackage refuses AGENT until the Team runtime lands (never silently ignored)", () => {
+    const dir = mkdtempSync(join(tmpdir(), "aicon-team-step1-"));
+    writeFileSync(join(dir, "Agentfile"), TEAM);
+    writeFileSync(join(dir, "instructions.md"), "probe\n");
+    expect(() => validatePackage(dir)).toThrow(/AGENT.*not implemented yet/);
+  });
 });

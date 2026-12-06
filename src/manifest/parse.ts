@@ -1,5 +1,5 @@
 import { AiconError, ExitCode } from "../errors.ts";
-import type { AgentManifest, McpSpec, RequireSpec, SkillRef } from "./types.ts";
+import type { AgentManifest, AgentRef, McpSpec, RequireSpec, SkillRef } from "./types.ts";
 
 export const MAX_AGENTFILE_BYTES = 64 * 1024;
 export const MAX_PACKAGE_FILE_BYTES = 10 * 1024 * 1024;
@@ -9,7 +9,7 @@ const NAME_RE = /^[a-z0-9][a-z0-9-]*$/;
 const ENV_NAME_RE = /^[A-Z_][A-Z0-9_]*$/;
 const KNOWN = new Set([
   "VERSION", "FROM", "NAME", "DESCRIPTION", "REQUIRE",
-  "ENV", "SECRET", "SKILL", "MCP", "PROMPT",
+  "ENV", "SECRET", "SKILL", "MCP", "AGENT", "PROMPT",
 ]);
 
 function err(line: number, message: string): AiconError {
@@ -89,6 +89,8 @@ export function parseAgentfile(text: string): AgentManifest {
   const skills: SkillRef[] = [];
   const mcp: McpSpec[] = [];
   const mcpSeen = new Set<string>();
+  const agents: AgentRef[] = [];
+  const agentSeen = new Set<string>();
 
   lines.forEach((raw, i) => {
     const line = i + 1;
@@ -177,6 +179,16 @@ export function parseAgentfile(text: string): AgentManifest {
         }
         break;
       }
+      case "AGENT": {
+        const parts = rest.split(/\s+/).filter((p) => p.length > 0);
+        if (parts.length !== 2) throw err(line, "AGENT expects an alias and one source ref");
+        const [alias, source] = parts as [string, string];
+        if (!NAME_RE.test(alias)) throw err(line, `AGENT alias must match ${NAME_RE.source}, got: ${alias}`);
+        if (agentSeen.has(alias)) throw err(line, `duplicate AGENT alias: ${alias}`);
+        agentSeen.add(alias);
+        agents.push({ alias, source, line });
+        break;
+      }
       case "PROMPT": {
         if (promptPath !== undefined) throw err(line, "duplicate PROMPT");
         assertPackageRelative(rest, line, "PROMPT");
@@ -190,9 +202,13 @@ export function parseAgentfile(text: string): AgentManifest {
   if (engine === undefined || model === undefined) throw err(lines.length, "missing required FROM");
   if (name === undefined) throw err(lines.length, "missing required NAME");
   if (promptPath === undefined) throw err(lines.length, "missing required PROMPT");
+  // Team runs inject aicon's own MCP server under the reserved name "aicon";
+  // a user-declared server with that name would collide (ADR-0008).
+  const reserved = agents.length > 0 ? mcp.find((m) => m.name === "aicon") : undefined;
+  if (reserved) throw err(reserved.line, 'MCP name "aicon" is reserved when AGENT is declared');
 
   return {
     version: 1, engine, model, name, description, requires,
-    env, secrets, skills, mcp, promptPath,
+    env, secrets, skills, mcp, agents, promptPath,
   };
 }
