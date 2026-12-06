@@ -1,0 +1,6 @@
+VERSION 1
+FROM codex:default
+NAME team-deep-b
+DESCRIPTION Depth fixture b
+AGENT c agents/c
+PROMPT ./instructions.md

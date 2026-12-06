@@ -4,12 +4,15 @@ import {
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { AiconError, ExitCode } from "../errors.ts";
-import type { LockAgentEntry, LockFile, LockSkillEntry } from "../manifest/types.ts";
+import type { LockAgentEntry, LockChildEntry, LockFile, LockSkillEntry } from "../manifest/types.ts";
 import { computeDigest, digestHex } from "./digest.ts";
 import { fetchSource } from "./git.ts";
 import { parseSourceRef } from "./ref.ts";
-import { validatePackage } from "../manifest/validate.ts";
+import { resolveInside, validatePackage } from "../manifest/validate.ts";
 import type { AgentManifest } from "../manifest/types.ts";
+
+/** Maximum Team nesting depth: root agent is depth 0 (ADR-0008). */
+export const MAX_TEAM_DEPTH = 2;
 
 export function aiconHome(): string {
   return process.env["AICON_HOME"] ?? join(homedir(), ".aicon");
@@ -97,22 +100,27 @@ export interface InstalledPackage {
   dir: string;
 }
 
+/** Copy a directory into the immutable package cache under its digest. */
+function installDirToCache(sourceDir: string, commit: string | null): InstalledPackage {
+  const digest = computeDigest(sourceDir);
+  const dir = packageDir(digest);
+  return withFileLock(digestHex(digest), () => {
+    if (!existsSync(dir)) {
+      ensureHome();
+      const tmp = `${dir}.tmp-${process.pid}-${Math.floor(Math.random() * 1e9)}`;
+      cpSync(sourceDir, tmp, { recursive: true });
+      renameSync(tmp, dir);
+    }
+    return { commit, digest, dir };
+  });
+}
+
 /** Fetch a source into the immutable package cache. Nothing is executed. */
 export function installSource(raw: string, cwd: string): InstalledPackage {
   const ref = parseSourceRef(raw, cwd);
   const fetched = fetchSource(ref);
   try {
-    const digest = computeDigest(fetched.stagingDir);
-    const dir = packageDir(digest);
-    return withFileLock(digestHex(digest), () => {
-      if (!existsSync(dir)) {
-        ensureHome();
-        const tmp = `${dir}.tmp-${process.pid}-${Math.floor(Math.random() * 1e9)}`;
-        cpSync(fetched.stagingDir, tmp, { recursive: true });
-        renameSync(tmp, dir);
-      }
-      return { commit: fetched.commit, digest, dir };
-    });
+    return installDirToCache(fetched.stagingDir, fetched.commit);
   } finally {
     fetched.cleanup();
   }
@@ -131,6 +139,14 @@ export function verifyCached(digest: string): string {
   return dir;
 }
 
+export interface ResolvedChild {
+  alias: string;
+  entry: LockChildEntry;
+  packageDir: string;
+  manifest: AgentManifest;
+  children: ResolvedChild[];
+}
+
 export interface ResolvedAgent {
   alias: string;
   entry: LockAgentEntry;
@@ -142,11 +158,16 @@ export interface ResolvedAgent {
   origin: "project" | "global";
   /** Resolved local skill directories by manifest order (git skills point into the cache). */
   skillDirs: string[];
+  /** Resolved Team children by declaration order (ADR-0008). */
+  children: ResolvedChild[];
 }
 
-/** Resolve an agent source (and its git skills) into a lock entry, installing into cache. */
-export function resolveAgentSource(source: string, cwd: string): LockAgentEntry {
-  const installed = installSource(source, cwd);
+function resolveInstalledEntry(
+  source: string,
+  installed: InstalledPackage,
+  cwd: string,
+  depth: number,
+): LockAgentEntry {
   const { manifest } = validatePackage(installed.dir);
   const skills: LockSkillEntry[] = [];
   for (const skill of manifest.skills) {
@@ -154,5 +175,51 @@ export function resolveAgentSource(source: string, cwd: string): LockAgentEntry 
     const s = installSource(skill.source, cwd);
     skills.push({ source: skill.source, commit: s.commit, digest: s.digest });
   }
-  return { source, commit: installed.commit, digest: installed.digest, skills };
+  const agents: LockChildEntry[] = [];
+  for (const child of manifest.agents) {
+    if (depth >= MAX_TEAM_DEPTH) {
+      throw new AiconError(
+        `AGENT nesting exceeds the maximum depth of ${MAX_TEAM_DEPTH}: "${child.alias}" declared by ${manifest.name}`,
+        ExitCode.Resolution,
+      );
+    }
+    let childEntry: LockAgentEntry;
+    if (child.kind === "git") {
+      childEntry = resolveInstalledEntry(child.source, installSource(child.source, cwd), cwd, depth + 1);
+    } else {
+      // Bundled child: pin its subtree as its own cached package. It ships
+      // with the parent, so it shares the parent's commit.
+      const childDir = resolveInside(installed.dir, child.source, "AGENT");
+      const childInstalled = installDirToCache(childDir, installed.commit);
+      childEntry = resolveInstalledEntry(child.source, childInstalled, cwd, depth + 1);
+    }
+    agents.push({ alias: child.alias, ...childEntry });
+  }
+  return { source, commit: installed.commit, digest: installed.digest, skills, agents };
+}
+
+/**
+ * Resolve an agent source (its git skills and Team children, recursively)
+ * into a lock entry, installing everything into the cache.
+ */
+export function resolveAgentSource(source: string, cwd: string): LockAgentEntry {
+  return resolveInstalledEntry(source, installSource(source, cwd), cwd, 0);
+}
+
+/** Deep equality for lock entries, including skills and Team children. */
+export function sameLockEntry(a: LockAgentEntry, b: LockAgentEntry): boolean {
+  if (a.source !== b.source || a.commit !== b.commit || a.digest !== b.digest) return false;
+  if (a.skills.length !== b.skills.length) return false;
+  for (let i = 0; i < a.skills.length; i++) {
+    const x = a.skills[i]!;
+    const y = b.skills[i]!;
+    if (x.source !== y.source || x.commit !== y.commit || x.digest !== y.digest) return false;
+  }
+  const ac = a.agents ?? [];
+  const bc = b.agents ?? [];
+  if (ac.length !== bc.length) return false;
+  for (let i = 0; i < ac.length; i++) {
+    if (ac[i]!.alias !== bc[i]!.alias || !sameLockEntry(ac[i]!, bc[i]!)) return false;
+  }
+  return true;
 }

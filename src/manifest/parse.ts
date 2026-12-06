@@ -186,7 +186,11 @@ export function parseAgentfile(text: string): AgentManifest {
         if (!NAME_RE.test(alias)) throw err(line, `AGENT alias must match ${NAME_RE.source}, got: ${alias}`);
         if (agentSeen.has(alias)) throw err(line, `duplicate AGENT alias: ${alias}`);
         agentSeen.add(alias);
-        agents.push({ alias, source, line });
+        // Like SKILL: git refs are external; anything else is a child package
+        // bundled inside this package and must stay package-relative.
+        const kind = source.startsWith("github:") || source.startsWith("git:") ? "git" : "local";
+        if (kind === "local") assertPackageRelative(source, line, "AGENT");
+        agents.push({ alias, source, kind, line });
         break;
       }
       case "PROMPT": {

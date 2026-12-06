@@ -1,0 +1,5 @@
+VERSION 1
+FROM muse:default
+NAME team-checker
+DESCRIPTION Checks things for tests
+PROMPT ./instructions.md

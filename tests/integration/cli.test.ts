@@ -321,3 +321,82 @@ describe("muse workspace-trust warning for declared MCP (#26)", () => {
     expect(doc.stdout).not.toContain("not trusted in muse");
   });
 });
+
+describe("Team step 2: child resolution, lock and inspect tree (#27)", () => {
+  interface ChildEntry {
+    alias: string; source: string; commit: string | null; digest: string;
+    agents?: ChildEntry[];
+  }
+
+  test("pull resolves bundled children recursively into the alias entry", () => {
+    const r = run(["pull", join(AGENTS, "team-parent"), "--as", "team"]);
+    expect(r.code).toBe(0);
+    const aliases = JSON.parse(readFileSync(join(home, "aliases.json"), "utf8")) as {
+      team: { digest: string; agents: ChildEntry[] };
+    };
+    expect(aliases.team.agents.map((a) => a.alias)).toEqual(["reviewer", "checker"]);
+    for (const child of aliases.team.agents) expect(child.digest).toMatch(/^sha256:/);
+    const reviewer = aliases.team.agents[0]!;
+    expect(reviewer.agents).toHaveLength(1);
+    expect(reviewer.agents![0]!.alias).toBe("helper");
+    expect(reviewer.agents![0]!.digest).toMatch(/^sha256:/);
+    // Bundled children are pinned independently of the parent digest.
+    expect(reviewer.digest).not.toBe(aliases.team.digest);
+  });
+
+  test("inspect shows the agent tree in text and JSON", () => {
+    const text = run(["inspect", "team"]);
+    expect(text.code).toBe(0);
+    expect(text.stdout).toContain("agent: reviewer");
+    expect(text.stdout).toContain("team-reviewer");
+    expect(text.stdout).toContain("agent: helper");
+    expect(text.stdout).toContain("agent: checker");
+
+    const json = run(["inspect", "team", "--json"]);
+    expect(json.code).toBe(0);
+    const data = JSON.parse(json.stdout) as {
+      agents: Array<{ alias: string; name: string; engine: string; agents: Array<{ name: string }> }>;
+    };
+    expect(data.agents.map((a) => a.alias)).toEqual(["reviewer", "checker"]);
+    expect(data.agents[0]).toMatchObject({ name: "team-reviewer", engine: "claude" });
+    expect(data.agents[0]!.agents[0]!.name).toBe("team-helper");
+    expect(data.agents[1]).toMatchObject({ name: "team-checker", engine: "muse" });
+  });
+
+  test("exec refuses Team agents explicitly until the runtime lands (step 5)", () => {
+    expect(run(["trust", "approve", "team", "--yes"]).code).toBe(0);
+    const teamRecord = join(work, "team-record.jsonl");
+    const r = run(["exec", "team"], { env: { FAKE_RECORD: teamRecord } });
+    expect(r.code).toBe(6);
+    expect(r.stderr).toContain("not implemented yet");
+    expect(existsSync(teamRecord)).toBe(false);
+  });
+
+  test("resolution refuses nesting beyond the depth cap", () => {
+    const r = run(["pull", join(AGENTS, "team-too-deep"), "--as", "deep"]);
+    expect(r.code).toBe(3);
+    expect(r.stderr).toContain("depth");
+  });
+
+  test("project install locks children and --locked deep-compares them", () => {
+    const proj = join(work, "team-proj");
+    mkdirSync(join(proj, "agents"), { recursive: true });
+    cpSync(join(AGENTS, "team-parent"), join(proj, "agents", "team-parent"), { recursive: true });
+    writeFileSync(join(proj, "aicon.yml"), "version: 1\nagents:\n  team:\n    from: ./agents/team-parent\n");
+    expect(run(["install"], { cwd: proj }).code).toBe(0);
+    const lockPath = join(proj, "aicon.lock.json");
+    const lock = JSON.parse(readFileSync(lockPath, "utf8")) as {
+      agents: Record<string, { agents: ChildEntry[] }>;
+    };
+    expect(lock.agents["team"]!.agents.map((a) => a.alias)).toEqual(["reviewer", "checker"]);
+    expect(run(["install", "--locked"], { cwd: proj }).code).toBe(0);
+
+    // Tamper only with a child digest: the top-level digest still matches,
+    // so only a deep comparison can catch this.
+    lock.agents["team"]!.agents[0]!.digest = "sha256:" + "0".repeat(64);
+    writeFileSync(lockPath, JSON.stringify(lock, null, 2) + "\n");
+    const bad = run(["install", "--locked"], { cwd: proj });
+    expect(bad.code).toBe(3);
+    expect(bad.stderr).toContain("lock mismatch");
+  });
+});

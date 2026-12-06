@@ -8,7 +8,7 @@ import { findProjectDir, loadProjectManifest } from "./manifest/project.ts";
 import { validatePackage } from "./manifest/validate.ts";
 import { resolveAgent } from "./package/resolve.ts";
 import {
-  aiconHome, readAliases, readLockFile, resolveAgentSource, verifyCached, writeAliases, writeLockFile,
+  aiconHome, readAliases, readLockFile, resolveAgentSource, sameLockEntry, verifyCached, writeAliases, writeLockFile,
 } from "./package/store.ts";
 import { museMcpWorkspaceWarning } from "./runtime/muse.ts";
 import { probeVersion } from "./runtime/process.ts";
@@ -17,7 +17,7 @@ import { checkRequires, requireHints } from "./requirements.ts";
 import { buildChildEnv } from "./trust/env.ts";
 import { approve, isTrusted, revoke } from "./trust/trust.ts";
 import type { LockFile } from "./manifest/types.ts";
-import type { ResolvedAgent } from "./package/store.ts";
+import type { ResolvedAgent, ResolvedChild } from "./package/store.ts";
 
 const VERSION = "0.1.0";
 
@@ -175,7 +175,7 @@ function cmdInstall(p: ParsedArgs, cwd: string): number {
     if (locked) {
       const want = existing!.agents[agent.alias];
       if (!want) throw new AiconError(`agent "${agent.alias}" is missing from aicon.lock.json (--locked)`, ExitCode.Resolution);
-      if (want.digest !== entry.digest || want.commit !== entry.commit) {
+      if (!sameLockEntry(want, entry)) {
         throw new AiconError(
           `lock mismatch for "${agent.alias}": locked ${want.digest} / ${want.commit}, resolved ${entry.digest} / ${entry.commit} (--locked does not update)`,
           ExitCode.Resolution,
@@ -206,6 +206,39 @@ function cmdList(cwd: string): number {
   return ExitCode.Ok;
 }
 
+interface ChildInspectData {
+  alias: string;
+  source: string;
+  commit: string | null;
+  digest: string;
+  name: string;
+  engine: string;
+  model: string;
+  description: string | null;
+  agents: ChildInspectData[];
+}
+
+function childInspectData(child: ResolvedChild): ChildInspectData {
+  return {
+    alias: child.alias,
+    source: child.entry.source,
+    commit: child.entry.commit,
+    digest: child.entry.digest,
+    name: child.manifest.name,
+    engine: child.manifest.engine,
+    model: child.manifest.model,
+    description: child.manifest.description ?? null,
+    agents: child.children.map(childInspectData),
+  };
+}
+
+function pushAgentTree(out: string[], children: ChildInspectData[], indent: string): void {
+  for (const child of children) {
+    out.push(`${indent}agent: ${child.alias} -> ${child.name} (${child.engine}:${child.model}) ${child.digest.slice(0, 19)}…`);
+    pushAgentTree(out, child.agents, indent + "  ");
+  }
+}
+
 function cmdInspect(p: ParsedArgs, cwd: string): number {
   const name = p.positionals[0];
   if (!name) throw usageError("usage: aicon inspect NAME [--json]");
@@ -234,6 +267,7 @@ function cmdInspect(p: ParsedArgs, cwd: string): number {
       : { name: x.name, transport: x.transport, url: x.url }),
     prompt: m.promptPath,
     projectInstruction: agent.projectInstructionPath ?? null,
+    agents: agent.children.map(childInspectData),
   };
   if (p.flags.has("json")) {
     process.stdout.write(JSON.stringify(data, null, 2) + "\n");
@@ -257,6 +291,7 @@ function cmdInspect(p: ParsedArgs, cwd: string): number {
   for (const x of data.mcp) {
     out.push(x.transport === "stdio" ? `  mcp: ${x.name} stdio ${JSON.stringify(x.argv)}` : `  mcp: ${x.name} http ${x.url}`);
   }
+  pushAgentTree(out, data.agents, "  ");
   out.push(`  prompt: ${data.prompt}`);
   process.stdout.write(out.join("\n") + "\n");
   return ExitCode.Ok;
@@ -302,7 +337,7 @@ async function cmdUpdate(p: ParsedArgs, cwd: string): Promise<number> {
   if (!name) throw usageError("usage: aicon update NAME [--yes]");
   const current = resolveAgent(name, cwd);
   const fresh = resolveAgentSource(current.entry.source, cwd);
-  if (fresh.digest === current.entry.digest && fresh.commit === current.entry.commit) {
+  if (sameLockEntry(fresh, current.entry)) {
     process.stdout.write(`up to date: ${name} ${fresh.digest}\n`);
     return ExitCode.Ok;
   }

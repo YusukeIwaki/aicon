@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseAgentfile } from "../../src/manifest/parse.ts";
@@ -103,10 +103,15 @@ describe("AGENT declarations (Team, Phase 2 step 1)", () => {
   test("AGENT lines become typed refs in order", () => {
     const m = parseAgentfile(TEAM);
     expect(m.agents).toEqual([
-      { alias: "reviewer", source: "github:example-org/agents//rails-reviewer@v1.2.0", line: 13 },
-      { alias: "checker", source: "./local/checker", line: 14 },
+      { alias: "reviewer", source: "github:example-org/agents//rails-reviewer@v1.2.0", kind: "git", line: 13 },
+      { alias: "checker", source: "./local/checker", kind: "local", line: 14 },
     ]);
     expect(parseAgentfile(VALID).agents).toEqual([]);
+  });
+
+  test("local AGENT sources must stay inside the package", () => {
+    expect(() => parseAgentfile(TEAM.replace("./local/checker", "../outside"))).toThrow(/Agentfile:\d+:/);
+    expect(() => parseAgentfile(TEAM.replace("./local/checker", "/abs/path"))).toThrow(/Agentfile:\d+:/);
   });
 
   test("duplicate alias, bad alias, and wrong arity are line-numbered errors", () => {
@@ -123,10 +128,29 @@ describe("AGENT declarations (Team, Phase 2 step 1)", () => {
     expect(parseAgentfile(noTeam).mcp[0]?.name).toBe("aicon");
   });
 
-  test("validatePackage refuses AGENT until the Team runtime lands (never silently ignored)", () => {
-    const dir = mkdtempSync(join(tmpdir(), "aicon-team-step1-"));
-    writeFileSync(join(dir, "Agentfile"), TEAM);
+  test("validatePackage accepts bundled AGENT children and validates them (step 2)", () => {
+    const dir = mkdtempSync(join(tmpdir(), "aicon-team-step2-"));
+    mkdirSync(join(dir, "local", "checker"), { recursive: true });
+    // VALID also declares a SKILL that is not materialized in this temp package.
+    writeFileSync(join(dir, "Agentfile"), TEAM.replace("SKILL skills/review\n", ""));
     writeFileSync(join(dir, "instructions.md"), "probe\n");
-    expect(() => validatePackage(dir)).toThrow(/AGENT.*not implemented yet/);
+    writeFileSync(join(dir, "local", "checker", "Agentfile"),
+      "VERSION 1\nFROM muse:default\nNAME team-checker\nPROMPT ./instructions.md\n");
+    writeFileSync(join(dir, "local", "checker", "instructions.md"), "probe\n");
+    const { manifest } = validatePackage(dir);
+    expect(manifest.agents.map((a) => a.alias)).toEqual(["reviewer", "checker"]);
+  });
+
+  test("validatePackage rejects a missing bundled child and an AGENT cycle", () => {
+    const missing = mkdtempSync(join(tmpdir(), "aicon-team-missing-"));
+    writeFileSync(join(missing, "Agentfile"), TEAM.replace("SKILL skills/review\n", ""));
+    writeFileSync(join(missing, "instructions.md"), "probe\n");
+    expect(() => validatePackage(missing)).toThrow(/Agentfile not found|AGENT/);
+
+    const cyclic = mkdtempSync(join(tmpdir(), "aicon-team-cycle-"));
+    writeFileSync(join(cyclic, "Agentfile"),
+      "VERSION 1\nFROM codex:default\nNAME loopy\nAGENT self .\nPROMPT ./instructions.md\n");
+    writeFileSync(join(cyclic, "instructions.md"), "probe\n");
+    expect(() => validatePackage(cyclic)).toThrow(/cycle/);
   });
 });

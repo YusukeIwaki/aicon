@@ -1,0 +1,7 @@
+# Depth chain parent(0) -> a(1) -> b(2) -> c(3, exceeds the cap).
+VERSION 1
+FROM codex:default
+NAME team-too-deep
+DESCRIPTION Exceeds the Team depth cap
+AGENT a children/a
+PROMPT ./instructions.md

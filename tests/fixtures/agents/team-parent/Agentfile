@@ -1,0 +1,9 @@
+# Team parent used by step-2 resolution/lock tests (bundled children).
+VERSION 1
+FROM codex:default
+NAME team-parent
+DESCRIPTION Synthetic team parent for tests
+ENV FAKE_RECORD
+AGENT reviewer children/reviewer
+AGENT checker children/checker
+PROMPT ./instructions.md

@@ -6,8 +6,30 @@ import { skillDirOf, validatePackage } from "../manifest/validate.ts";
 import {
   packageDir, readAliases, readLockFile, resolveAgentSource, verifyCached,
 } from "./store.ts";
-import type { LockAgentEntry } from "../manifest/types.ts";
-import type { ResolvedAgent } from "./store.ts";
+import type { AgentManifest, LockAgentEntry } from "../manifest/types.ts";
+import type { ResolvedAgent, ResolvedChild } from "./store.ts";
+
+function resolveChildren(manifest: AgentManifest, entry: LockAgentEntry): ResolvedChild[] {
+  const locked = entry.agents ?? [];
+  return manifest.agents.map((decl, i) => {
+    const childEntry = locked[i];
+    if (!childEntry || childEntry.alias !== decl.alias) {
+      throw new AiconError(
+        `child agent is not resolved in the lock/alias entry: ${decl.alias} (run pull/install)`,
+        ExitCode.Resolution,
+      );
+    }
+    const dir = verifyCached(childEntry.digest);
+    const { manifest: childManifest } = validatePackage(dir);
+    return {
+      alias: decl.alias,
+      entry: childEntry,
+      packageDir: dir,
+      manifest: childManifest,
+      children: resolveChildren(childManifest, childEntry),
+    };
+  });
+}
 
 function toResolved(
   alias: string,
@@ -33,6 +55,7 @@ function toResolved(
   return {
     alias, entry, packageDir: dir, manifest, promptText,
     projectInstructionPath, origin, skillDirs,
+    children: resolveChildren(manifest, entry),
   };
 }
 

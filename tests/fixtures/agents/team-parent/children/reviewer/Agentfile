@@ -1,0 +1,6 @@
+VERSION 1
+FROM claude:default
+NAME team-reviewer
+DESCRIPTION Reviews things for tests
+AGENT helper agents/helper
+PROMPT ./instructions.md

@@ -1,0 +1,5 @@
+VERSION 1
+FROM muse:default
+NAME team-helper
+DESCRIPTION Helps for tests
+PROMPT ./instructions.md

@@ -101,6 +101,14 @@ function composePrompts(agent: ResolvedAgent, opts: ExecuteOptions, skillDirs: s
 
 /** Run one new session for a resolved agent. Returns a mapped exit code. */
 export async function executeAgent(agent: ResolvedAgent, opts: ExecuteOptions): Promise<number> {
+  // Team child execution lands in step 5 (#30); until then refuse explicitly
+  // before any runtime contact instead of silently ignoring AGENT (ADR-0008).
+  if (agent.manifest.agents.length > 0) {
+    throw new AiconError(
+      "AGENT declarations (Team, Phase 2) are not implemented yet",
+      ExitCode.Runtime,
+    );
+  }
   const adapter = await preflight(agent);
   // Declared MCP servers silently do not load in an untrusted muse workspace
   // (#26). Warn on stderr only, so jsonl stdout stays JSON-only.

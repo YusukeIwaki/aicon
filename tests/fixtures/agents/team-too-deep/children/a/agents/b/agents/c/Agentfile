@@ -1,0 +1,5 @@
+VERSION 1
+FROM codex:default
+NAME team-deep-c
+DESCRIPTION Depth fixture c
+PROMPT ./instructions.md

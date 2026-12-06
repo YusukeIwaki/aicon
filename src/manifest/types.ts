@@ -28,8 +28,12 @@ export interface SkillRef {
 /** A callable child agent declared for Team runs (Phase 2, ADR-0008). */
 export interface AgentRef {
   alias: string;
-  /** Raw source ref as written: a `github:`/`git:` ref or a local path. */
+  /**
+   * Raw source ref as written: a `github:`/`git:` ref, or a package-relative
+   * path to a child package bundled inside this package.
+   */
   source: string;
+  kind: "local" | "git";
   line: number;
 }
 
@@ -74,6 +78,13 @@ export interface LockAgentEntry {
   commit: string | null;
   digest: string;
   skills: LockSkillEntry[];
+  /** Resolved Team children in declaration order (absent in older locks). */
+  agents?: LockChildEntry[];
+}
+
+/** A resolved Team child: a lock entry plus its declared alias (ADR-0008). */
+export interface LockChildEntry extends LockAgentEntry {
+  alias: string;
 }
 
 export interface LockFile {

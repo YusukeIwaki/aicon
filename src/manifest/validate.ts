@@ -52,6 +52,10 @@ export function rejectSymlink(path: string, what: string): void {
  * network access or execution (spec: `aicon validate`).
  */
 export function validatePackage(inputPath: string): ValidatedPackage {
+  return validatePackageInner(inputPath, new Set());
+}
+
+function validatePackageInner(inputPath: string, ancestors: Set<string>): ValidatedPackage {
   const abs = resolve(inputPath);
   if (!existsSync(abs)) throw new AiconError(`path not found: ${inputPath}`, ExitCode.Usage);
   const isFile = statSync(abs).isFile();
@@ -61,14 +65,6 @@ export function validatePackage(inputPath: string): ValidatedPackage {
   rejectSymlink(agentfile, "Agentfile");
 
   const manifest = parseAgentfile(readUtf8File(agentfile, "Agentfile"));
-  // Team (Phase 2) runtime is not implemented yet; refuse explicitly instead
-  // of silently ignoring the declarations (parser/IR landed first, ADR-0008).
-  if (manifest.agents.length > 0) {
-    throw new AiconError(
-      "AGENT declarations (Team, Phase 2) are not implemented yet",
-      ExitCode.Usage,
-    );
-  }
 
   const promptAbs = resolveInside(dir, manifest.promptPath, "PROMPT");
   if (!existsSync(promptAbs)) {
@@ -87,6 +83,26 @@ export function validatePackage(inputPath: string): ValidatedPackage {
       throw new AiconError(`SKILL.md not found for skill: ${skill.source}`, ExitCode.Usage);
     }
     readUtf8File(skillMd, "SKILL.md");
+  }
+
+  // Bundled Team children are validated recursively (git children are only
+  // fetched at resolve time, like git skills). The ancestor set by real path
+  // turns a self-referencing AGENT declaration into an explicit cycle error.
+  if (manifest.agents.some((a) => a.kind === "local")) {
+    const dirReal = realpathSync(dir);
+    const chain = new Set(ancestors).add(dirReal);
+    for (const child of manifest.agents) {
+      if (child.kind !== "local") continue;
+      const childDir = resolveInside(dir, child.source, "AGENT");
+      if (!existsSync(childDir)) {
+        throw new AiconError(`AGENT child not found: ${child.source}`, ExitCode.Usage);
+      }
+      rejectSymlink(childDir, "AGENT");
+      if (chain.has(realpathSync(childDir))) {
+        throw new AiconError(`AGENT cycle detected at: ${child.source}`, ExitCode.Usage);
+      }
+      validatePackageInner(childDir, chain);
+    }
   }
 
   return { dir, manifest, promptText };
