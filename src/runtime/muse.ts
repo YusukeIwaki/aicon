@@ -52,9 +52,13 @@ export function museMcpWorkspaceWarning(
   cwd: string,
   trustFile?: string,
 ): string | null {
-  if (manifest.engine !== "muse" || manifest.mcp.length === 0) return null;
+  if (manifest.engine !== "muse") return null;
+  if (manifest.mcp.length === 0 && manifest.agents.length === 0) return null;
   if (museWorkspaceTrust(cwd, trustFile) !== "untrusted") return null;
-  const names = manifest.mcp.map((m) => m.name).join(", ");
+  const names = [
+    ...manifest.mcp.map((m) => m.name),
+    ...(manifest.agents.length > 0 ? ["aicon (Team)"] : []),
+  ].join(", ");
   return `workspace ${resolve(cwd)} is not trusted in muse; declared MCP server(s) (${names}) will not be loaded - trust the workspace in muse first`;
 }
 

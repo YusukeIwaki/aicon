@@ -11,6 +11,9 @@ import { MuseAdapter, museMcpWorkspaceWarning } from "../runtime/muse.ts";
 import { runHeadless, runInteractive } from "../runtime/process.ts";
 import type { RuntimeAdapter, SessionSpec } from "../runtime/types.ts";
 import { assertRequires } from "../requirements.ts";
+import {
+  drainTeamEvents, prepareTeamMcp, treeManifestView, type TeamRunFiles,
+} from "../team/team.ts";
 import { assertDeclaredEnv, buildChildEnv, redact, secretValues } from "../trust/env.ts";
 import { isTrusted } from "../trust/trust.ts";
 
@@ -29,6 +32,20 @@ export interface ExecuteOptions {
   output: OutputMode;
   timeoutMs: number | null;
   cwd: string;
+  /** Session id chosen by the caller (Team server); generated when absent. */
+  sessionId?: string;
+  /**
+   * Set when this session runs as a Team child (ADR-0008): trust comes from
+   * the approved root composition, output is captured into `result` instead
+   * of printed, and budget/deadline files are shared with the whole tree.
+   */
+  team?: {
+    depth: number;
+    rootSessionId: string;
+    parentSessionId: string;
+    files: TeamRunFiles;
+    result: { text: string; error?: string };
+  };
 }
 
 interface SessionMeta {
@@ -41,6 +58,9 @@ interface SessionMeta {
   runtimeExitCode: number | null;
   startedAt: string;
   endedAt: string;
+  parentSessionId?: string;
+  rootSessionId?: string;
+  depth?: number;
 }
 
 function writeMeta(meta: SessionMeta): void {
@@ -50,7 +70,10 @@ function writeMeta(meta: SessionMeta): void {
 }
 
 /** Preflight shared by run/exec: runtime presence, model, trust, env, REQUIRE. */
-export async function preflight(agent: ResolvedAgent): Promise<RuntimeAdapter> {
+export async function preflight(
+  agent: ResolvedAgent,
+  opts: { viaTeam?: boolean } = {},
+): Promise<RuntimeAdapter> {
   const adapter = adapterFor(agent.manifest.engine);
   const caps = await adapter.probe();
   if (!caps.executable) {
@@ -60,13 +83,17 @@ export async function preflight(agent: ResolvedAgent): Promise<RuntimeAdapter> {
     );
   }
   await adapter.checkModel?.(agent.manifest.model);
-  if (!isTrusted(agent)) {
+  // Team children are covered by the approved root composition (ADR-0008
+  // step 3); only root sessions check their own approval record.
+  if (!opts.viaTeam && !isTrusted(agent)) {
     throw new AiconError(
       `agent "${agent.alias}" is not trusted; review it with "aicon inspect ${agent.alias}" and approve with "aicon trust approve ${agent.alias}"`,
       ExitCode.Trust,
     );
   }
-  assertDeclaredEnv(agent.manifest, process.env);
+  // Descendants' declared variables must exist too: their sessions inherit
+  // this process chain's environment through the Team server.
+  assertDeclaredEnv(treeManifestView(agent), process.env);
   const env = buildChildEnv(agent.manifest, process.env);
   assertRequires(agent.manifest, env["PATH"] ?? "");
   return adapter;
@@ -101,21 +128,18 @@ function composePrompts(agent: ResolvedAgent, opts: ExecuteOptions, skillDirs: s
 
 /** Run one new session for a resolved agent. Returns a mapped exit code. */
 export async function executeAgent(agent: ResolvedAgent, opts: ExecuteOptions): Promise<number> {
-  // Team child execution lands in step 5 (#30); until then refuse explicitly
-  // before any runtime contact instead of silently ignoring AGENT (ADR-0008).
-  if (agent.manifest.agents.length > 0) {
-    throw new AiconError(
-      "AGENT declarations (Team, Phase 2) are not implemented yet",
-      ExitCode.Runtime,
-    );
-  }
-  const adapter = await preflight(agent);
+  const adapter = await preflight(agent, { viaTeam: opts.team !== undefined });
   // Declared MCP servers silently do not load in an untrusted muse workspace
-  // (#26). Warn on stderr only, so jsonl stdout stays JSON-only.
+  // (#26). Warn on stderr only, so jsonl stdout stays JSON-only. Team child
+  // sessions keep their stderr for the MCP host's log; the root warned once.
   const mcpWarning = museMcpWorkspaceWarning(agent.manifest, opts.cwd);
-  if (mcpWarning) process.stderr.write(`aicon: warning: ${mcpWarning}\n`);
-  const id = `s-${Date.now().toString(36)}-${randomBytes(4).toString("hex")}`;
-  const secrets = secretValues(agent.manifest, process.env);
+  if (mcpWarning && !opts.team) process.stderr.write(`aicon: warning: ${mcpWarning}\n`);
+  const id = opts.sessionId ?? `s-${Date.now().toString(36)}-${randomBytes(4).toString("hex")}`;
+  // Redaction and the runtime env cover the whole subtree: descendant
+  // sessions inherit this chain's environment through the Team server, and
+  // their output can surface in this session's result.
+  const treeView = treeManifestView(agent);
+  const secrets = secretValues(treeView, process.env);
   const sink = new EventSink(opts.output, id, secrets);
   const tempDir = join(aiconHome(), "tmp", id);
   mkdirSync(tempDir, { recursive: true, mode: 0o700 });
@@ -132,10 +156,29 @@ export async function executeAgent(agent: ResolvedAgent, opts: ExecuteOptions): 
     });
 
     const { instructions, userInput, prompt } = composePrompts(agent, opts, materializedSkills);
-    const env = buildChildEnv(agent.manifest, process.env);
+    const env = buildChildEnv(treeView, process.env);
+    // Team: inject aicon's own MCP server next to the declared servers.
+    // The shared budget/events files live in the root session's temp dir;
+    // child sessions inherit their paths through their team options.
+    let rootTeamEventsFile: string | undefined;
+    let mcpSpecs = agent.manifest.mcp;
+    if (agent.manifest.agents.length > 0) {
+      const team = prepareTeamMcp({
+        agent,
+        sessionId: id,
+        rootSessionId: opts.team?.rootSessionId ?? id,
+        depth: opts.team?.depth ?? 0,
+        cwd: opts.cwd,
+        timeoutMs: opts.timeoutMs,
+        tempDir,
+        inherited: opts.team?.files,
+      });
+      mcpSpecs = [...agent.manifest.mcp, team.spec];
+      if (!opts.team) rootTeamEventsFile = team.files.eventsFile;
+    }
     const spec: SessionSpec = {
       id, cwd: opts.cwd, model: agent.manifest.model, prompt, instructions,
-      userInput, skillDirs: materializedSkills, mcp: agent.manifest.mcp,
+      userInput, skillDirs: materializedSkills, mcp: mcpSpecs,
       env, tempDir, timeoutMs: opts.timeoutMs,
     };
 
@@ -153,6 +196,7 @@ export async function executeAgent(agent: ResolvedAgent, opts: ExecuteOptions): 
       else if (r.signal === "SIGTERM") { status = "cancelled"; exitCode = ExitCode.Sigterm; }
       else if (r.exitCode === 0) { status = "success"; exitCode = ExitCode.Ok; }
       else { status = "failed"; exitCode = ExitCode.Runtime; }
+      if (rootTeamEventsFile) drainTeamEvents(sink, rootTeamEventsFile);
       sink.emit(status === "success" ? "session.completed" : "session.failed",
         { status, exit_code: exitCode, runtime_exit_code: runtimeExitCode });
     } else {
@@ -169,7 +213,18 @@ export async function executeAgent(agent: ResolvedAgent, opts: ExecuteOptions): 
       else if (status === "cancelled") exitCode = ExitCode.Sigint;
       else exitCode = ExitCode.Runtime;
 
-      if (opts.output === "jsonl") {
+      // Team child sessions capture their result for the MCP tool result
+      // instead of printing (their stdout is the MCP protocol channel).
+      if (opts.team) {
+        if (status === "success") {
+          opts.team.result.text = redact(parsed.text, secrets);
+        } else {
+          opts.team.result.error = parsed.error
+            ? redact(parsed.error, secrets)
+            : `child session ${status} (runtime exit ${runtimeExitCode})`;
+        }
+      } else if (opts.output === "jsonl") {
+        if (rootTeamEventsFile) drainTeamEvents(sink, rootTeamEventsFile);
         for (const m of parsed.messages) sink.emit("agent.message", { text: m });
         sink.emit(
           status === "success" ? "session.completed" : status === "cancelled" ? "session.cancelled" : "session.failed",
@@ -182,7 +237,7 @@ export async function executeAgent(agent: ResolvedAgent, opts: ExecuteOptions): 
         // stdout is for results only: on failure there is no result to print.
         process.stdout.write(redact(parsed.text, secrets) + "\n");
       }
-      if (status === "failed") {
+      if (status === "failed" && !opts.team) {
         process.stderr.write(parsed.error
           ? `aicon: runtime failed (exit ${runtimeExitCode}): ${redact(parsed.error, secrets)}\n`
           : `aicon: runtime exited with code ${runtimeExitCode}\n`);
@@ -192,6 +247,11 @@ export async function executeAgent(agent: ResolvedAgent, opts: ExecuteOptions): 
     writeMeta({
       id, agent: agent.alias, digest: agent.entry.digest, mode: opts.mode,
       status, exitCode, runtimeExitCode, startedAt, endedAt: new Date().toISOString(),
+      ...(opts.team ? {
+        parentSessionId: opts.team.parentSessionId,
+        rootSessionId: opts.team.rootSessionId,
+        depth: opts.team.depth,
+      } : {}),
     });
     return exitCode;
   } finally {

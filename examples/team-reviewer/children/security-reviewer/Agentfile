@@ -1,0 +1,5 @@
+VERSION 1
+FROM claude:default
+NAME security-reviewer
+DESCRIPTION 認証・認可・秘密情報まわりのセキュリティレビュー
+PROMPT ./instructions.md

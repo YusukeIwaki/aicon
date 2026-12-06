@@ -13,6 +13,7 @@ import {
 import { museMcpWorkspaceWarning } from "./runtime/muse.ts";
 import { probeVersion } from "./runtime/process.ts";
 import { executeAgent } from "./session/session.ts";
+import { serveTeamMcp } from "./team/mcp-server.ts";
 import { checkRequires, requireHints } from "./requirements.ts";
 import { buildChildEnv } from "./trust/env.ts";
 import { approve, isTrusted, revoke } from "./trust/trust.ts";
@@ -459,6 +460,14 @@ async function dispatch(argv: string[]): Promise<number> {
     case "trust": return cmdTrust(parseArgs(rest, new Set()), cwd);
     case "doctor": return cmdDoctor(parseArgs(rest, new Set()), cwd);
     case "sessions": return cmdSessions(parseArgs(rest, new Set()));
+    // Internal: Team MCP server for one parent session (ADR-0008). Spawned
+    // by runtime CLIs via the injected MCP config, not run by hand.
+    case "mcp-serve": {
+      const p = parseArgs(rest, new Set(["config"]));
+      const config = flagStr(p, "config");
+      if (!config) throw usageError("usage: aicon mcp-serve --config PATH");
+      return serveTeamMcp(resolve(cwd, config));
+    }
     default:
       process.stderr.write(`aicon: unknown command: ${command}\n\n${HELP}`);
       return ExitCode.Usage;

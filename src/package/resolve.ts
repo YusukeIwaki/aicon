@@ -31,7 +31,8 @@ function resolveChildren(manifest: AgentManifest, entry: LockAgentEntry): Resolv
   });
 }
 
-function toResolved(
+/** Build a ResolvedAgent from a locked entry (also used for Team children). */
+export function resolveLockedEntry(
   alias: string,
   entry: LockAgentEntry,
   origin: "project" | "global",
@@ -87,18 +88,18 @@ export function resolveAgent(name: string, cwd: string): ResolvedAgent {
       if (instruction && !existsSync(instruction)) {
         throw new AiconError(`project instruction file not found: ${found.instruction}`, ExitCode.Usage);
       }
-      return toResolved(name, entry, "project", instruction);
+      return resolveLockedEntry(name, entry, "project", instruction);
     }
   }
 
   const aliases = readAliases();
   const entry = aliases[name];
-  if (entry) return toResolved(name, entry, "global");
+  if (entry) return resolveLockedEntry(name, entry, "global");
 
   const asPath = resolve(cwd, name);
   if ((name.includes("/") || name.startsWith(".")) && existsSync(asPath)) {
     const resolvedEntry = resolveAgentSource(name, cwd);
-    return toResolved(resolvedEntry.source, resolvedEntry, "global");
+    return resolveLockedEntry(resolvedEntry.source, resolvedEntry, "global");
   }
 
   throw new AiconError(`unknown agent: ${name} (see "aicon list")`, ExitCode.Usage);

@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -322,7 +322,7 @@ describe("muse workspace-trust warning for declared MCP (#26)", () => {
   });
 });
 
-describe("Team step 2: child resolution, lock and inspect tree (#27)", () => {
+describe("Team: resolution, lock, trust and execution (#27-#30)", () => {
   interface ChildEntry {
     alias: string; source: string; commit: string | null; digest: string;
     agents?: ChildEntry[];
@@ -378,13 +378,75 @@ describe("Team step 2: child resolution, lock and inspect tree (#27)", () => {
     expect(trustedOf()).toBe(true);
   });
 
-  test("exec refuses Team agents explicitly until the runtime lands (step 5)", () => {
+  test("exec injects the Team MCP server for the parent runtime (steps 4-5)", () => {
     expect(run(["trust", "approve", "team", "--yes"]).code).toBe(0);
     const teamRecord = join(work, "team-record.jsonl");
     const r = run(["exec", "team"], { env: { FAKE_RECORD: teamRecord } });
-    expect(r.code).toBe(6);
-    expect(r.stderr).toContain("not implemented yet");
-    expect(existsSync(teamRecord)).toBe(false);
+    expect(r.code).toBe(0);
+    expect(r.stdout).toContain("fake-agent-result");
+    const rec = JSON.parse(readFileSync(teamRecord, "utf8").trim().split("\n").pop()!) as { argv: string[] };
+    const joined = rec.argv.join(" ");
+    expect(joined).toContain("mcp_servers.aicon.command=");
+    expect(joined).toContain("mcp-serve");
+  });
+
+  test("mcp-serve runs children end to end (fake runtimes) with budget and session tree", () => {
+    const aliases = JSON.parse(readFileSync(join(home, "aliases.json"), "utf8")) as {
+      team: { agents: ChildEntry[] };
+    };
+    const budgetFile = join(work, "team-budget.json");
+    const eventsFile = join(work, "team-events.jsonl");
+    const configPath = join(work, "team-mcp-config.json");
+    writeFileSync(configPath, JSON.stringify({
+      version: 1,
+      sessionId: "s-parent-test",
+      rootSessionId: "s-root-test",
+      depth: 0,
+      cwd: work,
+      deadlineEpochMs: null,
+      budgetFile,
+      eventsFile,
+      children: aliases.team.agents,
+      env: {},
+    }));
+    const input = [
+      JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2024-11-05" } }),
+      JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/list" }),
+      JSON.stringify({ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "checker", arguments: { prompt: "check it" } } }),
+      JSON.stringify({ jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "reviewer", arguments: { prompt: "review it" } } }),
+    ].join("\n") + "\n";
+    const r = run(["mcp-serve", "--config", configPath], { input });
+    expect(r.code).toBe(0);
+    const responses = r.stdout.trim().split("\n").map((l) => JSON.parse(l) as {
+      id: number; result?: { tools?: Array<{ name: string }>; content?: Array<{ text: string }>; isError?: boolean };
+    });
+    expect(responses.find((x) => x.id === 2)?.result?.tools?.map((t) => t.name)).toEqual(["reviewer", "checker"]);
+    for (const id of [3, 4]) {
+      const call = responses.find((x) => x.id === id);
+      expect(call?.result?.isError).not.toBe(true);
+      expect(call?.result?.content?.[0]?.text).toContain("fake-agent-result");
+    }
+    expect(JSON.parse(readFileSync(budgetFile, "utf8"))).toEqual({ calls: 2 });
+    const events = readFileSync(eventsFile, "utf8").trim().split("\n")
+      .map((l) => (JSON.parse(l) as { type: string }).type);
+    expect(events).toEqual([
+      "team.call.started", "team.call.completed", "team.call.started", "team.call.completed",
+    ]);
+
+    // Child sessions are recorded as a tree under the root session.
+    const sessionsDir = join(home, "sessions");
+    const metas = readdirSync(sessionsDir)
+      .map((id) => JSON.parse(readFileSync(join(sessionsDir, id, "meta.json"), "utf8")) as {
+        agent: string; parentSessionId?: string; rootSessionId?: string; depth?: number; status: string;
+      })
+      .filter((m) => m.rootSessionId === "s-root-test");
+    expect(metas).toHaveLength(2);
+    expect(metas.map((m) => m.agent).sort()).toEqual(["checker", "reviewer"]);
+    for (const m of metas) {
+      expect(m.parentSessionId).toBe("s-parent-test");
+      expect(m.depth).toBe(1);
+      expect(m.status).toBe("success");
+    }
   });
 
   test("resolution refuses nesting beyond the depth cap", () => {

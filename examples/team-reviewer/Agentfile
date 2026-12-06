@@ -1,0 +1,9 @@
+# Team example: a code-review parent that delegates security review
+# to a bundled child agent (Phase 2, ADR-0008).
+VERSION 1
+FROM codex:default
+NAME team-reviewer
+DESCRIPTION 差分コードレビューを子 Agent と分担するチームの例
+REQUIRE git
+AGENT security children/security-reviewer
+PROMPT ./instructions.md

@@ -46,6 +46,14 @@ MCP atlassian http https://mcp.atlassian.com/v2/mcp
 PROMPT ./instructions.md
 ```
 
+他の Agent を実行中に呼び出す Team（Phase 2）では、子を
+`AGENT <alias> <参照>` で宣言します（参照は `github:` / `git:` か、
+パッケージ内に同梱した子パッケージへの相対パス）。子は解決時に
+commit + digest で固定され、親の trust 承認がその正確な構成を覆います。
+実行時は aicon 自身が MCP サーバとして子をツール公開し、呼び出しは
+共有予算（深さ2・木全体16回・親の `--timeout` を共有）の範囲で逐次実行されます
+（[ADR-0008](docs/adr/0008-phase2-team-design.md)、例: [examples/team-reviewer/](examples/team-reviewer/)）。
+
 検証のみ（取得・実行なし）:
 
 ```sh
@@ -175,5 +183,5 @@ bun run build       # dist/aicon（単体バイナリ）
 ```
 
 サンプルは [examples/](examples/)
-（rails-reviewer / proposal-reviewer / attendance-checker）、
+（rails-reviewer / proposal-reviewer / attendance-checker / muse-reviewer / team-reviewer）、
 設計判断は [docs/adr/](docs/adr/) を参照してください。
